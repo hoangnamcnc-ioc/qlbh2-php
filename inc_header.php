@@ -312,8 +312,12 @@ if ($isManagerUp) {
     .main { width: 100%; }
     .topbar { flex-wrap: wrap; height: auto; min-height: 56px; padding: 10px 14px; gap: 8px; }
     .content { padding: 14px; }
-    .grid-2 { grid-template-columns: 1fr; }
+    .grid-2 { grid-template-columns: minmax(0, 1fr); }
+    .grid-2 > * { min-width: 0; }
     table { display: block; overflow-x: auto; white-space: nowrap; }
+    /* Hang bo loc / nut xep ngang cho xuong dong, luoi 2 cot xep thanh 1 cot (tranh tran ngang tren dien thoai) */
+    .content form[style*="display:flex"] { flex-wrap: wrap; }
+    .content [style*="grid-template-columns:2fr 1fr"], .content [style*="grid-template-columns:1fr 1fr;gap:24px"] { grid-template-columns: 1fr !important; }
     .trial-banner { flex-wrap: wrap; padding: 8px 14px; }
   }
 </style>

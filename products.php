@@ -41,10 +41,10 @@ $categoriesStmt->execute([$tenantId]);
 $categories = $categoriesStmt->fetchAll();
 ?>
 
-<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;">
+<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:24px;">
   <h1 style="font-size:24px;font-weight:600;">Danh sách sản phẩm</h1>
   <?php if (hasRole('ADMIN', 'MANAGER')): ?>
-    <div style="display:flex;gap:8px;">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <a href="categories.php" class="btn btn-secondary">Danh mục</a>
       <a href="brands.php" class="btn btn-secondary">Nhãn hiệu</a>
       <a href="products_export.php" class="btn btn-secondary">Xuất file</a>
