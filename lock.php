@@ -7,9 +7,16 @@ if (!$user) {
     redirect('login.php');
 }
 
-// Truy cập trang này (dù qua nút "Khóa màn hình" hay do bị điều hướng tới vì đã khóa từ trước)
-// luôn đảm bảo phiên đang ở trạng thái khóa, để tab khác của cùng phiên cũng bị chặn ngay.
-$_SESSION['locked'] = true;
+// Chi khoa khi bam nut "Khoa man hinh" (POST kem csrf), de mo link / tai truoc trang bang GET khong lam khoa nham phien.
+// Neu phien da khoa (do nut tren hoac bi dieu huong toi) thi hien form mo khoa; chua khoa ma vao bang GET thi ve trang chinh.
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'lock') {
+    checkCsrf();
+    $_SESSION['locked'] = true;
+    redirect('lock.php');
+}
+if (empty($_SESSION['locked'])) {
+    redirect('so_do_chuc_nang.php');
+}
 
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

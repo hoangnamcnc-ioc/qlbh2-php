@@ -369,7 +369,7 @@ if ($isManagerUp) {
     <div class="topbar">
       <button type="button" class="hamburger" onclick="toggleSidebar()" aria-label="Mở menu">☰</button>
       <span><?= e($currentUser['name']) ?> · <span class="muted"><?= e($currentUser['role']) ?></span></span>
-      <a href="lock.php" style="color:#64748b;">🔒 Khóa màn hình</a>
+      <form method="post" action="lock.php" style="display:inline;margin:0;"><input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="lock"><button type="submit" style="background:none;border:0;padding:0;font:inherit;color:#64748b;cursor:pointer;">🔒 Khóa màn hình</button></form>
       <a href="change_password.php" style="color:#64748b;">Đổi mật khẩu</a>
       <a href="#" id="fbToggleBtn" style="color:#64748b;">💬 Góp ý / Báo lỗi</a>
       <a href="logout.php" style="color:#64748b;">Đăng xuất</a>
