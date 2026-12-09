@@ -64,10 +64,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             )->execute([$name, $phone, $address, $groupId, $birthday, $gender, $email, $taxCode, $website, $description, $tags, $assignedStaffId, $defaultPaymentMethod, $discountPercent, $id, $tenantId]);
             redirect('customer_view.php?id=' . $id);
         } else {
-            $code = 'CUZN' . substr((string) (time() * 1000), -8);
-            $pdo->prepare(
+            // Ma khach theo mili-giay; neu trung (2 nguoi them cung luc) thi sinh lai, khong de loi 500
+            $ins = $pdo->prepare(
                 'INSERT INTO customers (code, name, phone, address, group_id, birthday, gender, email, tax_code, website, description, tags, assigned_staff_id, default_payment_method, discount_percent, tenant_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
-            )->execute([$code, $name, $phone, $address, $groupId, $birthday, $gender, $email, $taxCode, $website, $description, $tags, $assignedStaffId, $defaultPaymentMethod, $discountPercent, $tenantId]);
+            );
+            for ($lan = 0; ; $lan++) {
+                $code = 'CUZN' . substr((string) (int) round(microtime(true) * 1000), -8) . ($lan ? (string) random_int(10, 99) : '');
+                try {
+                    $ins->execute([$code, $name, $phone, $address, $groupId, $birthday, $gender, $email, $taxCode, $website, $description, $tags, $assignedStaffId, $defaultPaymentMethod, $discountPercent, $tenantId]);
+                    break;
+                } catch (PDOException $ex) {
+                    if ($lan >= 4 || ($ex->errorInfo[1] ?? 0) !== 1062) {
+                        throw $ex;
+                    }
+                    usleep(2000);
+                }
+            }
             redirect('customer_view.php?id=' . $pdo->lastInsertId());
         }
     }
