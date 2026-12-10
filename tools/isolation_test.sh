@@ -31,7 +31,7 @@ done
 echo "== Tao du lieu LEAKMARK o cua hang A"
 post() { # post <cookie> <url> <data...>  (dang form-urlencoded, tu lay csrf tu chinh trang)
   local c=$1 u=$2; shift 2; local t; t=$(tk "$A/$u" "$c"); curl -s -b "$c" -c "$c" -o /dev/null -w "%{http_code}" --data-urlencode csrf="$t" "$@" "$A/$u"; }
-post $CA suppliers.php -d "name=LEAKMARK+NCC&phone=0911222333&address=LEAKMARK" >/dev/null
+post $CA suppliers.php -d "name=LEAKMARK+NCC&tax_code=0312345678&phone=0911222333&address=LEAKMARK" >/dev/null
 post $CA coupons.php -d "code=LEAKMARK1&discount_type=PERCENT&discount_value=10&min_order_amount=0&max_uses=5&start_date=2026-01-01&end_date=2027-12-31" >/dev/null
 post $CA warranty_policies.php -d "name=LEAKMARK+BH&duration_months=6&note=LEAKMARK" >/dev/null
 post $CA promotions.php -d "name=LEAKMARK+KM&discount_percent=5&min_order_amount=0&start_date=2026-01-01&end_date=2027-12-31" >/dev/null
