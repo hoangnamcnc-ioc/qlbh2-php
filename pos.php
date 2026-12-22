@@ -64,7 +64,16 @@ $qa = fn(string $key) => getSetting($key, '1') === '1';
 
 <style>
   /* Man hinh may tinh: 2 cot (gio hang rong, panel thanh toan ben phai) */
-  #pos-app { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; }
+  #pos-app { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px; }
+  /* minmax(0,..) + min-width:0: khong de bang gio hang (o nhap gia, SL) gian cot vuot man hinh dien thoai */
+  #pos-app > * { min-width: 0; }
+  #cart-view { overflow-x: auto; }
+  /* Dien thoai: o gia/SL hep lai, ten hang duoc xuong dong de bang gio hang vua 1 man hinh */
+  @media (max-width: 480px) {
+    #cart-view th, #cart-view td { padding: 8px 5px; white-space: normal; }
+    #cart-view .price-input { width: 68px !important; }
+    #cart-view .qty-input { width: 46px !important; }
+  }
 
   /* Tren may tinh hien day du nhom nut phu, khong can dong/mo */
   #quick-actions > summary,
@@ -101,7 +110,7 @@ $qa = fn(string $key) => getSetting($key, '1') === '1';
   @media (max-width: 900px) {
     /* Dien thoai: xep 1 cot. Truoc day van giu 2 cot nen panel thanh toan bi ep con ~150px,
        gan nhu khong thao tac duoc tren dien thoai. */
-    #pos-app { grid-template-columns: 1fr; gap: 16px; }
+    #pos-app { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 
     /* 14 nut phu nam giua Gio hang va phan Thanh toan se day thao tac dung nhieu nhat (tinh
        tien) xuong rat sau - gom lai thanh 1 dong, bam mo khi can. */

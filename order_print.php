@@ -41,6 +41,7 @@ $paperWidth = $paperWidthMm === '58mm' ? '260px' : '380px';
 <head>
 <meta charset="UTF-8">
 <title>Hóa đơn <?= e($order['code']) ?></title>
+<link rel="icon" type="image/png" sizes="32x32" href="img/logo-32.png">
 <style>
   body { font-family: 'Courier New', monospace; max-width: <?= $paperWidth ?>; margin: 0 auto; padding: 16px; font-size: 13px; color: #000; }
   h1 { font-size: 16px; text-align: center; margin: 0 0 4px; }
