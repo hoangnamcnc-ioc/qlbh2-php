@@ -19,6 +19,14 @@ $items = $items->fetchAll();
 if ($items) {
     $pdo->beginTransaction();
     try {
+        // Khoa dong don dat hang va doc lai trang thai TRONG giao dich: 2 nguoi cung bam "Nhan hang"
+        // khong con cung cong kho + cong no nha cung cap hai lan.
+        $lockPo = $pdo->prepare('SELECT status FROM purchase_orders WHERE id = ? FOR UPDATE');
+        $lockPo->execute([$poId]);
+        if ($lockPo->fetchColumn() !== 'PENDING') {
+            $pdo->rollBack();
+            redirect('purchase_order_view.php?id=' . $poId);
+        }
         $total = array_sum(array_map(fn($i) => $i['quantity'] * $i['cost_price'], $items));
         $code = 'PN' . substr((string) (int) round(microtime(true) * 1000), -8);
 

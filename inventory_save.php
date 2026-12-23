@@ -50,6 +50,12 @@ if ($productId && $branchId) {
         $stmt->execute([$branchId, $productId]);
     }
     $existing = $stmt->fetch();
+    $oldQty = null;
+    if ($existing) {
+        $oq = $pdo->prepare('SELECT quantity FROM inventory WHERE id = ?');
+        $oq->execute([$existing['id']]);
+        $oldQty = (float) $oq->fetchColumn();
+    }
 
     if ($existing) {
         $pdo->prepare('UPDATE inventory SET quantity = ?, min_stock = ?, max_stock = ?, storage_location = ? WHERE id = ?')
@@ -57,6 +63,9 @@ if ($productId && $branchId) {
     } else {
         $pdo->prepare('INSERT INTO inventory (branch_id, product_id, variant_id, quantity, min_stock, max_stock, storage_location) VALUES (?,?,?,?,?,?,?)')
             ->execute([$branchId, $productId, $variantId, $quantity, $minStock, $maxStock, $storageLocation]);
+    }
+    if ($oldQty === null || (float) $oldQty !== (float) $quantity) {
+        logActivity('INVENTORY_SET', "product_id=$productId variant_id=" . ($variantId ?? 0) . " branch_id=$branchId ton " . ($oldQty ?? 0) . ' -> ' . $quantity);
     }
 }
 
