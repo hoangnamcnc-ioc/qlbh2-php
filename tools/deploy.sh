@@ -42,7 +42,12 @@ LINT=$(mktemp)
 echo '<?php header("Content-Type: text/plain"); foreach (glob(__DIR__."/_chk_*.php") as $f) { if (basename($f)=="_chk_lint.php") continue; $o=[]; exec("php -l ".escapeshellarg($f)." 2>&1",$o); echo basename($f).": ".implode(" ",$o)."\n"; }' > "$LINT"
 for f in "${PHP_FILES[@]}"; do ftp_put "$f" "_chk_$(basename "$f")"; done
 ftp_put "$LINT" "_chk_lint.php"; rm -f "$LINT"
-RESULT=$(curl -s "$SITE/_chk_lint.php")
+# May chu doi luc tra ve rong/thieu ngay sau khi vua dua file len (da gap): hoi lai toi da 4 lan, chi bao loi khi may chu noi that la file co loi
+for _try in 1 2 3 4; do
+  RESULT=$(curl -s "$SITE/_chk_lint.php")
+  [ "$(echo "$RESULT" | grep -c "_chk_")" -ge "${#PHP_FILES[@]}" ] && break
+  sleep 2
+done
 cleanup_tmp() { for f in "${PHP_FILES[@]}"; do ftp_del "_chk_$(basename "$f")"; done; ftp_del "_chk_lint.php"; }
 BAD=$(echo "$RESULT" | grep -v "No syntax errors" | grep -c "_chk_")
 if [ "$BAD" -gt 0 ] || [ "$(echo "$RESULT" | grep -c "No syntax errors")" -ne "${#PHP_FILES[@]}" ]; then
