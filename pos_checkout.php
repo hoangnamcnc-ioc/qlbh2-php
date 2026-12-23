@@ -522,10 +522,10 @@ try {
     }
     echo json_encode($okResponse);
 } catch (RuntimeException $ex) {
-    $pdo->rollBack();
+    if ($pdo->inTransaction()) $pdo->rollBack();
     echo json_encode(['error' => $ex->getMessage()]);
 } catch (Throwable $ex) {
-    $pdo->rollBack();
+    if ($pdo->inTransaction()) $pdo->rollBack();
     http_response_code(500);
     echo json_encode(['error' => 'Không thể tạo đơn hàng, vui lòng thử lại']);
 }
