@@ -1501,3 +1501,31 @@ function hoanKeKhiHuy(PDO $pdo, int $orderId): void
         $pdo->prepare('UPDATE order_shelf_deductions SET restored = 1 WHERE id = ?')->execute([$d['id']]);
     }
 }
+
+/**
+ * Ngay phat sinh khoan no CU NHAT CON CHUA TRA cua tung khach dang no: [customer_id => 'Y-m-d H:i:s'].
+ * Tien khach tra duoc tru vao khoan cu truoc, nen khoan con lai la cac lan ghi no gan nhat cong don cho den khi
+ * bang so no hien tai. Khong duoc lay lan ghi no dau tien trong lich su: khach da tra het no cu roi moi no lai
+ * hom qua se bi bao la "no 300 ngay".
+ */
+function noKhachTuNgay(PDO $pdo, int $tenantId): array
+{
+    $st = $pdo->prepare(
+        'SELECT e.customer_id, c.debt, SUM(e.amount) AS so, MIN(e.created_at) AS tu
+         FROM customer_debt_entries e JOIN customers c ON c.id = e.customer_id
+         WHERE c.tenant_id = ? AND c.debt > 0
+         GROUP BY e.customer_id, c.debt, COALESCE(e.order_id, -e.id)
+         HAVING so > 0 ORDER BY e.customer_id, tu DESC'
+    );
+    $st->execute([$tenantId]);
+    $out = $conLai = [];
+    foreach ($st->fetchAll() as $r) {
+        $id = (int) $r['customer_id'];
+        $conLai[$id] ??= (float) $r['debt'];
+        if ($conLai[$id] > 0.5) {
+            $out[$id] = $r['tu'];
+            $conLai[$id] -= (float) $r['so'];
+        }
+    }
+    return $out;
+}

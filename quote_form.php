@@ -116,7 +116,8 @@ const fmt = n => new Intl.NumberFormat('vi-VN').format(Math.round(n));
 function addLine(p) {
   const key = p.id + ':' + (p.variant_id ?? '');
   const ex = lines.find(l => l.key === key);
-  if (ex) ex.qty += 1; else lines.push({ key, id: p.id, variantId: p.variant_id ?? null, name: p.name, qty: 1, price: parseFloat(p.sell_price) || 0 });
+  const aq = parseFloat(p.scale_qty) > 0 ? parseFloat(p.scale_qty) : 1;   // ma can dien tu
+  if (ex) ex.qty = Math.round((ex.qty + aq) * 1000) / 1000; else lines.push({ key, id: p.id, variantId: p.variant_id ?? null, name: p.name, qty: aq, price: parseFloat(p.sell_price) || 0 });
   render();
 }
 searchInput.addEventListener('input', () => {
@@ -124,6 +125,7 @@ searchInput.addEventListener('input', () => {
   const q = searchInput.value.trim();
   if (!q) { searchResults.style.display = 'none'; return; }
   timer = setTimeout(() => fetch('pos_search.php?q=' + encodeURIComponent(q)).then(r => r.json()).then(data => {
+    if (searchInput.value.trim() !== q) return;   // tra loi ve tre: da quet xong / go tiep, dung bat lai danh sach
     if (!data.length) { searchResults.style.display = 'none'; return; }
     searchResults.innerHTML = data.map((p, i) => `<div class="s-item" data-i="${i}" style="padding:8px 12px;font-size:14px;cursor:pointer;">${esc(p.name)} <span class="muted" style="font-size:12px;">${fmt(p.sell_price)}</span></div>`).join('');
     searchResults.style.display = 'block';
@@ -133,9 +135,10 @@ searchInput.addEventListener('input', () => {
 searchInput.addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
   e.preventDefault();
+  clearTimeout(timer);
   const q = searchInput.value.trim();
   if (!q) return;
-  fetch('pos_search.php?q=' + encodeURIComponent(q)).then(r => r.json()).then(d => { const p = d.length === 1 ? d[0] : d.find(x => x.sku === q); if (p) { addLine(p); searchInput.value = ''; searchResults.style.display = 'none'; } });
+  fetch('pos_search.php?q=' + encodeURIComponent(q)).then(r => r.json()).then(d => { const p = d.find(x => x.khop) || (d.length === 1 ? d[0] : null); if (p) { addLine(p); searchInput.value = ''; searchResults.style.display = 'none'; } });
 });
 function render() {
   const body = document.getElementById('lines-body');

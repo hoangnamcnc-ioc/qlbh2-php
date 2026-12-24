@@ -38,14 +38,14 @@ $stmt->execute([$branchId, $tenantId, $like, $like, $like]);
 $products = $stmt->fetchAll();
 
 $stmt = $pdo->prepare(
-    "SELECT p.id, v.id AS variant_id, v.sku, CONCAT(p.name, ' - ', v.name) AS name, COALESCE(i.quantity,0) AS qty
+    "SELECT p.id, v.id AS variant_id, v.sku, v.barcode, CONCAT(p.name, ' - ', v.name) AS name, COALESCE(i.quantity,0) AS qty
      FROM product_variants v
      JOIN products p ON p.id = v.product_id
      LEFT JOIN inventory i ON i.variant_id = v.id AND i.branch_id = ?
-     WHERE v.is_active = 1 AND v.tenant_id = ? AND (p.name LIKE ? OR v.name LIKE ? OR v.sku LIKE ?)
+     WHERE v.is_active = 1 AND v.tenant_id = ? AND (p.name LIKE ? OR v.name LIKE ? OR v.sku LIKE ? OR v.barcode LIKE ?)
      LIMIT 15"
 );
-$stmt->execute([$branchId, $tenantId, $like, $like, $like]);
+$stmt->execute([$branchId, $tenantId, $like, $like, $like, $like]);
 $variants = $stmt->fetchAll();
 
 echo json_encode(array_merge($products, $variants), JSON_UNESCAPED_UNICODE);

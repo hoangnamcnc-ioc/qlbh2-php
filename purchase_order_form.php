@@ -177,6 +177,7 @@ searchInput.addEventListener('input', () => {
     fetch('purchase_order_search.php?q=' + encodeURIComponent(q))
       .then(r => r.json())
       .then(data => {
+        if (searchInput.value.trim() !== q) return;   // tra loi ve tre: da quet xong / go tiep, dung bat lai danh sach
         if (!data.length) { searchResults.style.display = 'none'; return; }
         searchResults.innerHTML = data.map((p, i) => `
           <div class="s-item" data-i="${i}" style="padding:8px 12px;font-size:14px;cursor:pointer;">${esc(p.name)} <span class="muted" style="font-family:monospace;font-size:12px;">(${esc(p.sku)})</span></div>`).join('');
@@ -210,18 +211,24 @@ function render() {
         <td>${esc(l.name)}<input type="hidden" name="product_id[]" value="${l.id}"><input type="hidden" name="variant_id[]" value="${l.variantId ?? ''}"></td>
         <td class="text-right"><input type="number" min="0.001" step="0.001" value="${l.qty}" data-i="${i}" data-f="qty" name="quantity[]" style="width:70px;text-align:right;padding:4px;border:1px solid #cbd5e1;border-radius:6px;"></td>
         <td class="text-right"><input type="number" min="0" value="${l.cost}" data-i="${i}" data-f="cost" name="cost_price[]" style="width:100px;text-align:right;padding:4px;border:1px solid #cbd5e1;border-radius:6px;"></td>
-        <td class="text-right">${fmt(l.qty * l.cost)}</td>
+        <td class="text-right h-tt">${fmt(l.qty * l.cost)}</td>
         <td class="text-right"><a href="#" data-i="${i}" class="remove" style="color:#ef4444;font-size:12px;">Xóa</a></td>
       </tr>`).join('');
     body.querySelectorAll('input[data-f]').forEach(inp => {
-      inp.addEventListener('input', () => { lines[parseInt(inp.dataset.i, 10)][inp.dataset.f] = parseFloat(inp.value) || 0; render(); });
+      inp.addEventListener('input', () => {   // khong ve lai bang: ve lai lam mat con tro sau moi phim bam
+        const l = lines[parseInt(inp.dataset.i, 10)];
+        l[inp.dataset.f] = parseFloat(inp.value) || 0;
+        inp.closest('tr').querySelector('.h-tt').textContent = fmt(l.qty * l.cost);
+        tongTien();
+      });
     });
     body.querySelectorAll('.remove').forEach(a => {
       a.addEventListener('click', (e) => { e.preventDefault(); lines.splice(parseInt(a.dataset.i, 10), 1); render(); });
     });
   }
-  document.getElementById('grand-total').textContent = fmt(lines.reduce((s, l) => s + l.qty * l.cost, 0));
+  tongTien();
 }
+function tongTien() { document.getElementById('grand-total').textContent = fmt(lines.reduce((s, l) => s + l.qty * l.cost, 0)); }
 
 function fmt(n) { return Math.round(n).toLocaleString('vi-VN'); }
 function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }

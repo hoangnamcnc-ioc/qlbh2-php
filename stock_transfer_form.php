@@ -209,6 +209,7 @@ searchInput.addEventListener('input', () => {
     fetch('stock_transfer_search.php?q=' + encodeURIComponent(q) + '&branch_id=' + branchId)
       .then(r => r.json())
       .then(data => {
+        if (searchInput.value.trim() !== q) return;   // tra loi ve tre: da quet xong / go tiep, dung bat lai danh sach
         if (!data.length) { searchResults.style.display = 'none'; return; }
         searchResults.innerHTML = data.map((p, i) => `
           <div class="s-item" data-i="${i}" style="padding:8px 12px;font-size:14px;cursor:pointer;">${esc(p.name)} <span class="muted" style="font-family:monospace;font-size:12px;">(${esc(p.sku)})</span> · Tồn: ${fmtQty(p.qty)}</div>`).join('');

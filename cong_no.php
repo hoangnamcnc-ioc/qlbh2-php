@@ -58,12 +58,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
 // Phai thu: khach con no, kem so ngay tu lan ghi no cu nhat con chua tra (xep theo tuoi no).
 $stmt = $pdo->prepare(
     "SELECT c.id, c.name, c.phone, c.debt,
-            (SELECT MIN(e.created_at) FROM customer_debt_entries e WHERE e.customer_id = c.id AND e.amount > 0) AS dau_tien,
             (SELECT MAX(e.created_at) FROM customer_debt_entries e WHERE e.customer_id = c.id) AS gan_nhat
      FROM customers c WHERE c.tenant_id = ? AND c.debt > 0 ORDER BY c.debt DESC"
 );
 $stmt->execute([$tenantId]);
 $phaiThu = $stmt->fetchAll();
+$noTu = noKhachTuNgay($pdo, $tenantId);
+foreach ($phaiThu as &$r) {
+    $r['dau_tien'] = $noTu[(int) $r['id']] ?? null;
+}
+unset($r);
 
 // Phai tra: nha cung cap con no (tong phieu nhap - da tra - hang tra lai NCC), lay theo cot debt da duoc cac phieu cap nhat.
 $stmt = $pdo->prepare('SELECT s.id, s.name, s.phone, s.debt FROM suppliers s WHERE s.tenant_id = ? AND s.debt > 0 ORDER BY s.debt DESC');

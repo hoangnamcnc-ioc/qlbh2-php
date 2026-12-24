@@ -191,6 +191,7 @@ searchInput.addEventListener('input', () => {
     fetch('stock_take_search.php?q=' + encodeURIComponent(q) + '&branch_id=' + branchId)
       .then(r => r.json())
       .then(data => {
+        if (searchInput.value.trim() !== q) return;   // tra loi ve tre: da quet xong / go tiep, dung bat lai danh sach
         if (!data.length) { searchResults.style.display = 'none'; return; }
         searchResults.innerHTML = data.map((p, i) => `
           <div class="s-item" data-i="${i}" style="padding:8px 12px;font-size:14px;cursor:pointer;">${esc(p.name)} <span class="muted" style="font-family:monospace;font-size:12px;">(${esc(p.sku)})</span> · Tồn: ${fmtQty(p.qty)}</div>`).join('');
@@ -255,7 +256,8 @@ function scanMessage(text, isError) {
 function autoLoad(url) {
   const msg = document.getElementById('scan-msg');
   fetch(url).then(r => r.json()).then(data => {
-    data.forEach(p => addLine(p.id, p.variant_id, p.name, parseFloat(p.qty) || 0));
+    data.forEach(p => addLine(p.id, p.variant_id, p.name, parseFloat(p.qty) || 0, true));
+    render();
     if (msg) { msg.textContent = data.length ? 'Đã nạp ' + data.length + ' mặt hàng cần kiểm.' : 'Không có mặt hàng nào để kiểm.'; msg.style.color = data.length ? '#059669' : '#dc2626'; }
   });
 }
@@ -278,18 +280,19 @@ if (catAddBtn) {
     fetch('stock_take_search.php?category_id=' + encodeURIComponent(cat) + '&branch_id=' + encodeURIComponent(branchId))
       .then(r => r.json())
       .then(data => {
-        data.forEach(p => addLine(p.id, p.variant_id, p.name, parseFloat(p.qty) || 0));
+        data.forEach(p => addLine(p.id, p.variant_id, p.name, parseFloat(p.qty) || 0, true));
+    render();
         msg.textContent = data.length ? 'Đã thêm ' + data.length + ' mặt hàng của nhóm vào phiếu kiểm.' : 'Nhóm này chưa có mặt hàng nào.';
         msg.style.color = data.length ? '#059669' : '#dc2626';
       });
   });
 }
 
-function addLine(id, variantId, name, systemQty) {
+function addLine(id, variantId, name, systemQty, chuaVe) {
   const key = id + ':' + (variantId ?? '');
   if (lines.find(l => l.key === key)) return;
   lines.push({ key, id, variantId, name, systemQty, counted: systemQty });
-  render();
+  if (!chuaVe) render();
 }
 
 function render() {
@@ -305,14 +308,19 @@ function render() {
         <td>${esc(l.name)}<input type="hidden" name="product_id[]" value="${l.id}"><input type="hidden" name="variant_id[]" value="${l.variantId ?? ''}"><input type="hidden" name="system_qty[]" value="${l.systemQty}"></td>
         <td class="text-right muted">${fmtQty(l.systemQty)}</td>
         <td class="text-right"><input type="number" min="0" step="0.001" value="${l.counted}" data-i="${i}" name="counted_qty[]" style="width:80px;text-align:right;padding:4px;border:1px solid #cbd5e1;border-radius:6px;"></td>
-        <td class="text-right" style="${diffColor}">${diff > 0 ? '+' : ''}${fmtQty(diff)}</td>
+        <td class="text-right h-lech" style="${diffColor}">${diff > 0 ? '+' : ''}${fmtQty(diff)}</td>
         <td class="text-right"><a href="#" data-i="${i}" class="remove" style="color:#ef4444;font-size:12px;">Xóa</a></td>
       </tr>`;
     }).join('');
     body.querySelectorAll('input[name="counted_qty[]"]').forEach(inp => {
       inp.addEventListener('input', () => {
-        lines[parseInt(inp.dataset.i, 10)].counted = Math.round((parseFloat(inp.value) || 0) * 1000) / 1000;
-        render();
+        // Khong ve lai bang: ve lai lam mat con tro sau moi phim bam
+        const l = lines[parseInt(inp.dataset.i, 10)];
+        l.counted = Math.round((parseFloat(inp.value) || 0) * 1000) / 1000;
+        const diff = l.counted - l.systemQty;
+        const o = inp.closest('tr').querySelector('.h-lech');
+        o.textContent = (diff > 0 ? '+' : '') + fmtQty(diff);
+        o.style.color = diff === 0 ? '' : (diff > 0 ? '#059669' : '#dc2626');
       });
     });
     body.querySelectorAll('.remove').forEach(a => {
@@ -335,6 +343,7 @@ document.addEventListener('click', (e) => {
 // co logic khop-san-pham khac nhau). Tu dong tam dung ~1.5s sau khi quet duoc 1 ma de tranh quet
 // lai lien tuc cung 1 ma khi camera con dang huong vao no.
 let html5QrCode = null;
+let html5QrStart = null;
 let scanCooldown = false;
 
 function openScanner() {
@@ -344,9 +353,10 @@ function openScanner() {
     document.getElementById('scan-hint').style.color = '#dc2626';
     return;
   }
+  if (html5QrCode) return; // dang mo / dang chay roi: tranh mo camera hai lan
   html5QrCode = new Html5Qrcode('scan-reader');
-  html5QrCode.start(
-    { facingMode: 'environment' }, // camera sau - dung camera thuong dua vao ma vach
+  html5QrStart = html5QrCode.start(
+    { facingMode: 'environment' },
     { fps: 10, qrbox: { width: 260, height: 160 } },
     (decodedText) => {
       if (scanCooldown) return;
@@ -354,8 +364,10 @@ function openScanner() {
       scanCode(decodedText.trim());
       setTimeout(() => { scanCooldown = false; }, 1500);
     },
-    () => {} // loi doc tung khung hinh (binh thuong, xay ra lien tuc khi chua thay ma) - bo qua
-  ).catch((err) => {
+    () => {}
+  );
+  html5QrStart.catch((err) => {
+    html5QrCode = null;
     document.getElementById('scan-hint').textContent = 'Không mở được camera: ' + err
       + '. Kiểm tra đã cho phép trình duyệt dùng camera chưa.';
     document.getElementById('scan-hint').style.color = '#dc2626';
@@ -365,10 +377,14 @@ function openScanner() {
 function closeScanner() {
   document.getElementById('scan-modal').style.display = 'none';
   if (html5QrCode) {
-    html5QrCode.stop().then(() => html5QrCode.clear()).catch(() => {});
+    // Cho start() xong roi moi stop(): dong modal luc camera dang khoi dong thi stop() truoc do
+    // se loi va den camera bi bat mai.
+    const qr = html5QrCode;
     html5QrCode = null;
+    (html5QrStart || Promise.resolve()).then(() => qr.stop()).then(() => qr.clear()).catch(() => {});
   }
 }
+window.addEventListener('pagehide', closeScanner);
 
 document.getElementById('scan-btn').addEventListener('click', openScanner);
 document.getElementById('scan-close').addEventListener('click', closeScanner);

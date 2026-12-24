@@ -534,7 +534,9 @@ function xoaToanBoDuLieuKinhDoanh(PDO $pdo, int $tenantId): void
         ["DELETE FROM product_variants WHERE product_id IN ($prods)", 0, 1],
     ];
 
-    $keep = ['tenants', 'users', 'branches', 'store_settings', 'custom_roles', 'cancel_reasons', 'order_sources', 'sales_channels', 'tax_rates'];
+    $keep = ['tenants', 'users', 'branches', 'store_settings', 'custom_roles', 'cancel_reasons', 'order_sources', 'sales_channels', 'tax_rates',
+        // Lich su thanh toan / yeu cau gia han voi nha cung cap phan mem khong phai du lieu ban hang - xoa la mat chung tu.
+        'subscription_payments', 'renewal_requests', 'payment_reminders', 'tenant_backup_downloads'];
     $tables = $pdo->prepare("SELECT TABLE_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'tenant_id'");
     $tables->execute();
     $tables = array_values(array_diff($tables->fetchAll(PDO::FETCH_COLUMN), $keep));

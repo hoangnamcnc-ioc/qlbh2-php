@@ -28,6 +28,19 @@ function boDau(string $s): string
     return strtr(mb_strtolower($s, 'UTF-8'), $map);
 }
 
+/** Khach co khoan no chua tra lau hon $ngay ngay: ['so_khach' => n, 'tong_no' => tong no hien tai cua cac khach do]. */
+function noKhachQuaHan(PDO $pdo, int $tenantId, int $ngay): array
+{
+    $moc = date('Y-m-d H:i:s', strtotime("-$ngay days"));
+    $ids = array_keys(array_filter(noKhachTuNgay($pdo, $tenantId), static fn(string $tu): bool => $tu < $moc));
+    if (!$ids) {
+        return ['so_khach' => 0, 'tong_no' => 0.0];
+    }
+    $st = $pdo->prepare('SELECT COALESCE(SUM(debt), 0) FROM customers WHERE id IN (' . implode(',', array_map('intval', $ids)) . ') AND tenant_id = ?');
+    $st->execute([$tenantId]);
+    return ['so_khach' => count($ids), 'tong_no' => (float) $st->fetchColumn()];
+}
+
 /** Dieu kien phan pham vi chi nhanh cho cac truy van co alias bang branches la `b` (0 = ca cua hang). */
 function phamViChiNhanh(int $branchId, array &$params, string $col = 'b.id'): string
 {
@@ -233,18 +246,19 @@ function layHangTonLau(PDO $pdo, int $tenantId, int $branchId, int $days, int $l
         $ordBranch = ' AND o.branch_id = ?';
         $invBranch = ' AND i.branch_id = ?';
     }
-    $sql = "SELECT p.id, p.name, p.sku, p.cost_price, inv.qty,
+    $sql = "SELECT p.id, p.name, p.sku, p.cost_price, inv.qty, inv.von,
                    (SELECT MAX(o.created_at) FROM order_items oi JOIN orders o ON o.id = oi.order_id
                      WHERE oi.product_id = p.id AND o.status NOT IN ('DRAFT','CANCELLED')$ordBranch) AS last_sold,
                    (SELECT COALESCE(SUM(oi.quantity), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
                      WHERE oi.product_id = p.id AND o.status NOT IN ('DRAFT','CANCELLED')
                        AND o.created_at >= DATE_SUB(NOW(), INTERVAL " . (int) $days . " DAY)$ordBranch) AS sold_n
             FROM products p
-            JOIN (SELECT i.product_id, SUM(i.quantity) AS qty FROM inventory i JOIN branches b ON b.id = i.branch_id
+            JOIN (SELECT i.product_id, SUM(i.quantity) AS qty, SUM(i.quantity * COALESCE(v.cost_price, p2.cost_price)) AS von FROM inventory i JOIN branches b ON b.id = i.branch_id
+                  JOIN products p2 ON p2.id = i.product_id LEFT JOIN product_variants v ON v.id = i.variant_id
                   WHERE b.tenant_id = ?$invBranch GROUP BY i.product_id HAVING SUM(i.quantity) > 0) inv ON inv.product_id = p.id
             WHERE p.tenant_id = ? AND p.is_active = 1 AND p.product_type = 'PRODUCT'
             HAVING sold_n = 0
-            ORDER BY inv.qty * p.cost_price DESC
+            ORDER BY inv.von DESC
             LIMIT " . (int) $limit;
     if ($branchId) { $params[] = $branchId; $params[] = $branchId; }
     $params[] = $tenantId;
@@ -254,7 +268,7 @@ function layHangTonLau(PDO $pdo, int $tenantId, int $branchId, int $days, int $l
     $stmt->execute($params);
     $rows = $stmt->fetchAll();
     foreach ($rows as &$r) {
-        $r['von_chon'] = (float) $r['qty'] * (float) $r['cost_price'];
+        $r['von_chon'] = (float) $r['von'];
     }
     unset($r);
     return $rows;
@@ -333,14 +347,7 @@ function phatHienBatThuong(PDO $pdo, int $tenantId, int $branchId = 0): array
     }
 
     // 5. Khach no qua 30 ngay
-    $cp = [$tenantId];
-    $stmt = $pdo->prepare(
-        "SELECT COUNT(*) AS so_khach, COALESCE(SUM(c.debt), 0) AS tong_no FROM customers c
-         WHERE c.tenant_id = ? AND c.debt > 0
-           AND (SELECT MIN(e.created_at) FROM customer_debt_entries e WHERE e.customer_id = c.id AND e.amount > 0) < DATE_SUB(NOW(), INTERVAL 30 DAY)"
-    );
-    $stmt->execute($cp);
-    $c = $stmt->fetch();
+    $c = noKhachQuaHan($pdo, $tenantId, 30);
     if ($c && (int) $c['so_khach'] > 0) {
         $add('trung', 'Khách nợ quá 30 ngày', (int) $c['so_khach'] . ' khách, tổng ' . money($c['tong_no']) . '.', 'customer_debt_reminders.php');
     }
@@ -1281,7 +1288,7 @@ function diemSucKhoe(PDO $pdo, int $tenantId, int $branchId): array
     $sp = [$tenantId];
     $sw = phamViChiNhanh($branchId, $sp, 'i.branch_id');
     $stmt = $pdo->prepare(
-        "SELECT COALESCE(SUM(i.quantity * p.cost_price), 0) FROM inventory i JOIN products p ON p.id = i.product_id JOIN branches b ON b.id = i.branch_id
+        "SELECT COALESCE(SUM(i.quantity * COALESCE(v.cost_price, p.cost_price)), 0) FROM inventory i JOIN products p ON p.id = i.product_id LEFT JOIN product_variants v ON v.id = i.variant_id JOIN branches b ON b.id = i.branch_id
          WHERE b.tenant_id = ? AND i.quantity > 0$sw"
     );
     $stmt->execute($sp);
@@ -1310,13 +1317,7 @@ function diemSucKhoe(PDO $pdo, int $tenantId, int $branchId): array
     $t4 = $hetHan > 0 ? 'Xuất hủy hàng hết hạn và đặt cảnh báo cận hạn sớm hơn.' : '';
 
     // 5. No xau >30 ngay
-    $stmt = $pdo->prepare(
-        "SELECT COALESCE(SUM(c.debt), 0) FROM customers c
-         WHERE c.tenant_id = ? AND c.debt > 0
-           AND (SELECT MIN(e.created_at) FROM customer_debt_entries e WHERE e.customer_id = c.id AND e.amount > 0) < DATE_SUB(NOW(), INTERVAL 30 DAY)"
-    );
-    $stmt->execute([$tenantId]);
-    $noXau = (float) $stmt->fetchColumn();
+    $noXau = noKhachQuaHan($pdo, $tenantId, 30)['tong_no'];
     $r5 = $dt > 0 ? $noXau / $dt : ($noXau > 0 ? 1.0 : 0.0);
     $s5 = 15 * (1 - $clamp($r5 / 0.3, 0, 1));
     $c5 = $noXau > 0 ? 'Khách nợ quá 30 ngày: ' . money($noXau) : 'Không có nợ quá 30 ngày';
@@ -1360,7 +1361,6 @@ function xepHangDoiNo(PDO $pdo, int $tenantId, string $storeName = ''): array
 {
     $stmt = $pdo->prepare(
         "SELECT c.id, c.name, c.phone, c.debt,
-                (SELECT MIN(e.created_at) FROM customer_debt_entries e WHERE e.customer_id = c.id AND e.amount > 0) AS no_dau,
                 (SELECT COUNT(*) FROM customer_debt_entries e WHERE e.customer_id = c.id AND e.amount < 0) AS so_lan_tra,
                 (SELECT MAX(o.created_at) FROM orders o WHERE o.customer_id = c.id AND o.status NOT IN ('CANCELLED','DRAFT')) AS mua_cuoi,
                 (SELECT COALESCE(SUM(o.total_amount), 0) / 3 FROM orders o WHERE o.customer_id = c.id AND o.status NOT IN ('CANCELLED','DRAFT')
@@ -1368,8 +1368,10 @@ function xepHangDoiNo(PDO $pdo, int $tenantId, string $storeName = ''): array
          FROM customers c WHERE c.tenant_id = ? AND c.debt > 0"
     );
     $stmt->execute([$tenantId]);
+    $noTu = noKhachTuNgay($pdo, $tenantId);
     $out = [];
     foreach ($stmt->fetchAll() as $r) {
+        $r['no_dau'] = $noTu[(int) $r['id']] ?? null;
         $tuoi = $r['no_dau'] ? max(0, (int) floor((time() - strtotime($r['no_dau'])) / 86400)) : 0;
         $score = 60.0;
         if ($r['mua_cuoi'] && strtotime($r['mua_cuoi']) >= strtotime('-30 days')) {

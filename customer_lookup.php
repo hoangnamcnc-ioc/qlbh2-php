@@ -81,8 +81,22 @@ if ($lastOrderId && !$customer['price_list_id']) {
     }
 }
 
+// Bang gia rieng cua nhom khach: POS dung de doi gia ca nhung mon da nam san trong gio.
+$bangGia = [];
+if ($customer['price_list_id']) {
+    $stmt = $pdo->prepare(
+        'SELECT pp.product_id, pp.variant_id, pp.price FROM product_prices pp
+         JOIN price_lists pl ON pl.id = pp.price_list_id WHERE pp.price_list_id = ? AND pl.tenant_id = ?'
+    );
+    $stmt->execute([$customer['price_list_id'], $tenantId]);
+    foreach ($stmt->fetchAll() as $r) {
+        $bangGia[$r['product_id'] . ':' . ($r['variant_id'] ?? '')] = (float) $r['price'];
+    }
+}
+
 echo json_encode([
     'found' => true,
+    'bang_gia' => $bangGia ?: new stdClass(),
     'no' => (float) $customer['debt'],
     'so_don' => (int) $soDon,
     'lan_cuoi' => $lanCuoi ? date('d/m/Y', strtotime($lanCuoi)) : null,

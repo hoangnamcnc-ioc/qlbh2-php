@@ -361,6 +361,10 @@ try {
             $discount = min($subTotal, $discount + $couponDiscount);
             $couponCode = $coupon['code'];
             $couponId = $coupon['id'];
+        } elseif (empty($input['offline']) && (!$coupon || $subTotal >= (float) $coupon['min_order_amount'])) {
+            // Ma vua het luot / het han / bi tat sau khi thu ngan da ap dung: bao loi thay vi lang le bo giam gia
+            // (man hinh da bao khach so tien da giam). Don chua dat gia tri toi thieu thi man hinh da tu tinh khong giam.
+            throw new RuntimeException("Mã giảm giá \"$rawCouponCode\" không còn dùng được. Hãy xóa mã, bấm Áp dụng rồi thanh toán lại.");
         }
     }
 
@@ -513,7 +517,7 @@ try {
         $pdo->prepare("UPDATE bank_transactions SET status = 'POS_DONE', order_id = ? WHERE tenant_id = ? AND pos_ref = ? AND status = 'POS_REF'")
             ->execute([$orderId, $tenantId, $payRef]);
     }
-    $okResponse = ['order_id' => $orderId, 'code' => $code];
+    $okResponse = ['order_id' => $orderId, 'code' => $code, 'total' => (float) $totalAmount];
     if ($idemKey !== '') {
         $_SESSION['idem'][$idemKey] = $okResponse;
         if (count($_SESSION['idem']) > 50) {

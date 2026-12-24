@@ -74,39 +74,39 @@ $limit = $browse ? 60 : 15;
 
 // Sản phẩm không có biến thể (bán trực tiếp theo product_id)
 $stmt = $pdo->prepare(
-    "SELECT p.id, NULL AS variant_id, p.sku, p.name, p.sell_price, p.product_type, p.created_at,
+    "SELECT p.id, NULL AS variant_id, p.sku, p.barcode, p.name, p.sell_price, p.product_type, p.created_at,
             COALESCE(i.quantity, 0) AS qty
      FROM products p
      LEFT JOIN inventory i ON i.product_id = p.id AND i.branch_id = ? AND i.variant_id IS NULL
      WHERE p.tenant_id = ? AND p.is_active = 1 AND p.product_type != 'COMBO' AND (? = 1 OR p.name LIKE ? OR p.sku LIKE ? OR p.barcode LIKE ?)
        AND NOT EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = p.id AND v.is_active = 1)
-     ORDER BY p.name LIMIT $limit"
+     ORDER BY COALESCE(p.sku = ? OR p.barcode = ?, 0) DESC, p.name LIMIT $limit"
 );
-$stmt->execute([$branchId, $tenantId, $browse ? 1 : 0, $like, $like, $like]);
+$stmt->execute([$branchId, $tenantId, $browse ? 1 : 0, $like, $like, $like, $q, $q]);
 $products = $stmt->fetchAll();
 
 // Combo (bán như 1 dòng, không kiểm tồn kho riêng)
 $stmt = $pdo->prepare(
-    "SELECT p.id, NULL AS variant_id, p.sku, p.name, p.sell_price, p.product_type, p.created_at, 999 AS qty
+    "SELECT p.id, NULL AS variant_id, p.sku, p.barcode, p.name, p.sell_price, p.product_type, p.created_at, 999 AS qty
      FROM products p
      WHERE p.tenant_id = ? AND p.is_active = 1 AND p.product_type = 'COMBO' AND (? = 1 OR p.name LIKE ? OR p.sku LIKE ? OR p.barcode LIKE ?)
-     ORDER BY p.name LIMIT $limit"
+     ORDER BY COALESCE(p.sku = ? OR p.barcode = ?, 0) DESC, p.name LIMIT $limit"
 );
-$stmt->execute([$tenantId, $browse ? 1 : 0, $like, $like, $like]);
+$stmt->execute([$tenantId, $browse ? 1 : 0, $like, $like, $like, $q, $q]);
 $combos = $stmt->fetchAll();
 
 // Biến thể sản phẩm (bán theo variant_id)
 $stmt = $pdo->prepare(
-    "SELECT p.id, v.id AS variant_id, v.sku, CONCAT(p.name, ' - ', v.name) AS name, v.sell_price, 'PRODUCT' AS product_type, p.created_at,
+    "SELECT p.id, v.id AS variant_id, v.sku, v.barcode, CONCAT(p.name, ' - ', v.name) AS name, v.sell_price, 'PRODUCT' AS product_type, p.created_at,
             COALESCE(i.quantity, 0) AS qty
      FROM product_variants v
      JOIN products p ON p.id = v.product_id
      LEFT JOIN inventory i ON i.variant_id = v.id AND i.branch_id = ?
      WHERE v.tenant_id = ? AND v.is_active = 1 AND p.is_active = 1
        AND (? = 1 OR p.name LIKE ? OR v.name LIKE ? OR v.sku LIKE ? OR v.barcode LIKE ?)
-     ORDER BY p.name LIMIT $limit"
+     ORDER BY COALESCE(v.sku = ? OR v.barcode = ?, 0) DESC, p.name LIMIT $limit"
 );
-$stmt->execute([$branchId, $tenantId, $browse ? 1 : 0, $like, $like, $like, $like]);
+$stmt->execute([$branchId, $tenantId, $browse ? 1 : 0, $like, $like, $like, $like, $q, $q]);
 $variants = $stmt->fetchAll();
 
 $all = array_merge($products, $combos, $variants);
@@ -141,7 +141,9 @@ if ($browse) {
 }
 
 foreach ($all as &$item) {
-    unset($item['product_type'], $item['created_at']);
+    // Trung khop tuyet doi SKU / ma vach: may quet dua vao day de them thang, khong bi mon chua ma tuong tu lam nhieu.
+    $item['khop'] = $q !== '' && (strcasecmp((string) $item['sku'], $q) === 0 || strcasecmp((string) ($item['barcode'] ?? ''), $q) === 0);
+    unset($item['product_type'], $item['created_at'], $item['barcode']);
 }
 unset($item);
 

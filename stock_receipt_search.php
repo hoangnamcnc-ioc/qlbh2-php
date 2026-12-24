@@ -21,12 +21,12 @@ $stmt->execute([$tenantId, $like, $like, $like]);
 $products = $stmt->fetchAll();
 
 $stmt = $pdo->prepare(
-    "SELECT p.id, v.id AS variant_id, v.sku, CONCAT(p.name, ' - ', v.name) AS name, v.cost_price, v.sell_price
+    "SELECT p.id, v.id AS variant_id, v.sku, v.barcode, CONCAT(p.name, ' - ', v.name) AS name, v.cost_price, v.sell_price
      FROM product_variants v JOIN products p ON p.id = v.product_id
-     WHERE v.is_active = 1 AND v.tenant_id = ? AND (p.name LIKE ? OR v.name LIKE ? OR v.sku LIKE ?)
+     WHERE v.is_active = 1 AND v.tenant_id = ? AND (p.name LIKE ? OR v.name LIKE ? OR v.sku LIKE ? OR v.barcode LIKE ?)
      LIMIT 15"
 );
-$stmt->execute([$tenantId, $like, $like, $like]);
+$stmt->execute([$tenantId, $like, $like, $like, $like]);
 $variants = $stmt->fetchAll();
 
 echo json_encode(array_merge($products, $variants), JSON_UNESCAPED_UNICODE);

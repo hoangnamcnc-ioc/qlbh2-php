@@ -43,4 +43,5 @@ $discount = $coupon['discount_type'] === 'PERCENT'
     : (float) $coupon['discount_value'];
 $discount = min($discount, $subTotal);
 
-echo json_encode(['ok' => true, 'discount' => $discount, 'code' => $coupon['code']]);
+echo json_encode(['ok' => true, 'discount' => $discount, 'code' => $coupon['code'],
+    'type' => $coupon['discount_type'], 'value' => (float) $coupon['discount_value'], 'min' => (float) $coupon['min_order_amount']]);

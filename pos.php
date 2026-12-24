@@ -18,6 +18,16 @@ $orderSources = $orderSourcesStmt->fetchAll();
 $showColStt = getSetting('show_column_stt', '1') === '1';
 $showColSku = getSetting('show_column_sku', '0') === '1';
 $qa = fn(string $key) => getSetting($key, '1') === '1';
+// Khuyen mai tu dong dang chay: man hinh phai tru san dung nhu pos_checkout.php, neu khong thu ngan
+// thu cua khach nhieu hon so tien ghi vao don.
+$kmStmt = $pdo->prepare(
+    "SELECT min_order_amount, discount_percent FROM promotions
+     WHERE is_active = 1 AND tenant_id = ?
+       AND (start_date IS NULL OR start_date <= CURDATE()) AND (end_date IS NULL OR end_date >= CURDATE())
+     ORDER BY discount_percent DESC"
+);
+$kmStmt->execute([$tenantId]);
+$khuyenMai = array_map(static fn(array $r): array => ['min' => (float) $r['min_order_amount'], 'pct' => (float) $r['discount_percent']], $kmStmt->fetchAll());
 ?>
 
 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;">
@@ -60,6 +70,7 @@ $qa = fn(string $key) => getSetting($key, '1') === '1';
   ⚠️ Đang bán hàng Offline — đơn hàng được lưu tạm trên máy này, sẽ tự động đồng bộ lên hệ thống
   khi có mạng trở lại. <span id="offline-queue-count"></span>
   <a href="#" id="offline-sync-now" style="margin-left:8px;">Đồng bộ ngay</a>
+  <a href="#" id="offline-view" style="margin-left:8px;">Xem các đơn đang chờ</a>
 </div>
 
 <style>
@@ -372,6 +383,8 @@ const requireCustomerPhone = <?= json_encode(getSetting('require_customer_phone'
 const autoPrintReceipt = <?= json_encode(getSetting('auto_print_receipt', '0') === '1') ?>;
 const suggestCashAmounts = <?= json_encode(getSetting('suggest_cash_amounts', '0') === '1') ?>;
 const defaultDiscountUnit = <?= json_encode(getSetting('default_discount_unit', 'AMOUNT')) ?>;
+const khuyenMai = <?= json_encode($khuyenMai) ?>;   // da sap theo % giam giam dan
+const roundTotal = <?= json_encode(getSetting('round_total', '0') === '1') ?>;
 const bankCode = <?= json_encode(getSetting('bank_code', '')) ?>;
 const bankAccount = <?= json_encode(getSetting('bank_account', '')) ?>;
 const bankAccountName = <?= json_encode(getSetting('bank_account_name', '')) ?>;
@@ -404,7 +417,7 @@ function saveOfflineQueue(queue) {
 }
 function addToOfflineQueue(payload) {
   const queue = getOfflineQueue();
-  queue.push({ localId: 'off_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8), createdAt: new Date().toISOString(), payload, error: null });
+  queue.push({ tong: (payload.items || []).reduce((s, it) => s + it.quantity * it.unit_price, 0), localId: 'off_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8), createdAt: new Date().toISOString(), payload, error: null });
   saveOfflineQueue(queue);
 }
 function removeFromOfflineQueue(localId) {
@@ -419,45 +432,85 @@ function updateOfflineBanner() {
   document.getElementById('offline-queue-count').textContent = queue.length ? `(${queue.length} đơn đang chờ đồng bộ)` : '';
 }
 
-function syncOfflineQueue() {
-  if (isSyncing || isOfflineMode()) return;
-  const queue = getOfflineQueue();
-  if (!queue.length) { updateOfflineBanner(); return; }
-  isSyncing = true;
-
-  const syncNext = (i) => {
-    if (i >= queue.length) {
-      isSyncing = false;
-      updateOfflineBanner();
-      return;
-    }
-    const item = queue[i];
-    fetch('pos_checkout.php', {
+// Gui 1 don dang cho len may chu. Token csrf phai lay cua phien HIEN TAI: don co the duoc luu tu phien
+// dang nhap truoc (het phien, dang nhap lai) - gui token cu thi may chu tu choi mai mai.
+// Tra ve true neu gui tiep duoc don ke, false neu phai dung (mat mang / het phien dang nhap).
+async function guiDonOffline(item, extra) {
+  let r, data;
+  try {
+    r = await fetch('pos_checkout.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(item.payload),
-    })
-      .then(r => r.json())
-      .then(data => {
-        if (data.error) {
-          item.error = data.error;
-          const all = getOfflineQueue().map(q => q.localId === item.localId ? item : q);
-          saveOfflineQueue(all);
-        } else {
-          removeFromOfflineQueue(item.localId);
-        }
-        syncNext(i + 1);
-      })
-      .catch(() => { isSyncing = false; updateOfflineBanner(); });
-  };
-  syncNext(0);
+      body: JSON.stringify({ ...item.payload, ...(extra || {}), csrf: csrfToken, offline: true }),
+    });
+    data = await r.json();
+  } catch (e) { return false; }
+  if (r.status === 403) return false;
+  if (data.error) {
+    saveOfflineQueue(getOfflineQueue().map(q => q.localId === item.localId ? { ...q, error: data.error, trung: !!data.duplicate } : q));
+  } else {
+    removeFromOfflineQueue(item.localId);
+  }
+  return true;
+}
+
+async function syncOfflineQueue() {
+  if (isSyncing || isOfflineMode()) return;
+  isSyncing = true;
+  for (const item of getOfflineQueue()) {
+    if (!(await guiDonOffline(item))) break;
+  }
+  isSyncing = false;
+  updateOfflineBanner();
+  if (document.getElementById('offline-panel').style.display !== 'none') renderOfflinePanel();
+}
+
+// Danh sach don cho dong bo: don bi may chu tu choi (het hang, nghi trung...) phai co cach xu ly, khong ket lai mai.
+function renderOfflinePanel() {
+  const panel = document.getElementById('offline-panel');
+  panel.style.display = 'block';
+  const queue = getOfflineQueue();
+  if (!queue.length) {
+    panel.innerHTML = `<div class="muted">${forceOfflineMode ? 'Đã bật chế độ Offline — đơn hàng thanh toán từ giờ sẽ lưu tạm trên máy này.' : 'Không có đơn nào đang chờ đồng bộ.'}</div>`;
+    return;
+  }
+  panel.innerHTML = '<b style="font-size:13px;">Đơn hàng đang chờ đồng bộ:</b>' + queue.map(q => `
+    <div style="padding:6px 0;border-top:1px solid #f1f5f9;font-size:13px;">
+      ${new Date(q.createdAt).toLocaleString('vi-VN')} — ${q.payload.items.length} sản phẩm${q.tong ? ', tiền hàng ' + formatMoney(q.tong) : ''}
+      ${q.error ? `<div style="color:#dc2626;">Lỗi lần trước: ${escapeHtml(q.error)}</div>` : ''}
+      ${q.error ? `<div style="margin-top:4px;display:flex;gap:6px;">
+        <button type="button" class="btn btn-secondary off-act" data-id="${escapeHtml(q.localId)}" data-act="${q.trung ? 'van-tao' : 'gui'}" style="padding:2px 10px;font-size:12px;">${q.trung ? 'Không trùng, vẫn tạo đơn' : 'Gửi lại'}</button>
+        <button type="button" class="btn btn-secondary off-act" data-id="${escapeHtml(q.localId)}" data-act="bo" style="padding:2px 10px;font-size:12px;color:#b91c1c;">Bỏ đơn này</button></div>` : ''}
+    </div>`).join('');
+  panel.querySelectorAll('.off-act').forEach(b => b.addEventListener('click', async () => {
+    const item = getOfflineQueue().find(q => q.localId === b.dataset.id);
+    if (!item) { renderOfflinePanel(); return; }
+    if (b.dataset.act === 'bo') {
+      if (!confirm('Bỏ hẳn đơn này? Đơn sẽ KHÔNG được ghi vào hệ thống (doanh thu, tồn kho không tính đơn này).')) return;
+      removeFromOfflineQueue(item.localId);
+    } else {
+      if (isSyncing || isOfflineMode()) { alert('Đang mất mạng hoặc đang đồng bộ, vui lòng thử lại sau.'); return; }
+      isSyncing = true; b.disabled = true;
+      const ok = await guiDonOffline(item, b.dataset.act === 'van-tao' ? { confirm_duplicate: true } : null);
+      isSyncing = false;
+      if (!ok) alert('Chưa gửi được: mất kết nối hoặc phiên đăng nhập đã hết hạn. Hãy tải lại trang rồi thử lại.');
+    }
+    updateOfflineBanner();
+    renderOfflinePanel();
+  }));
 }
 
 window.addEventListener('online', () => { updateOfflineBanner(); syncOfflineQueue(); });
 window.addEventListener('offline', () => { updateOfflineBanner(); });
+function taoKhoaDon() {
+  return (self.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2);
+}
 function makeEmptyOrder() {
   return {
-    cart: [], customerPhone: '', priceListId: null, customerId: null, customerPoints: 0, loyaltyDiscountPercent: 0, paymentMethod: 'CASH',
+    // Khoa chong tao trung va ma chuyen khoan la cua RIENG tung don: dung chung giua cac tab thi don
+    // thu hai co the bi may chu tra ve don thu nhat, hoac tien chuyen khoan gan nham don.
+    idemKey: taoKhoaDon(), payRef: null, qrReceived: 0, qrShown: false, priceMap: {},
+    cart: [], customerPhone: '', customerId: null, customerPoints: 0, loyaltyDiscountPercent: 0, paymentMethod: 'CASH',
     manualDiscountType: defaultDiscountUnit, manualDiscountValue: '', appliedCoupon: null, couponInput: '',
     isDelivery: false, deliveryAddress: '', shippingFee: '', note: '', tags: '', cashGiven: '',
     partialPayment: false, paidAmount: '', sourceId: '', split: false, splitVals: {},
@@ -471,7 +524,8 @@ let cart = orders[0].cart;
 function saveCurrentOrderState() {
   const o = orders[currentOrderIndex];
   o.customerPhone = document.getElementById('customer-phone').value;
-  o.priceListId = currentPriceListId;
+  o.priceMap = currentPriceMap;
+  o.payRef = payRef; o.qrReceived = qrReceived; o.qrShown = qrShownForDisplay;
   o.customerId = currentCustomerId;
   o.customerPoints = currentCustomerPoints;
   o.loyaltyDiscountPercent = currentLoyaltyDiscountPercent;
@@ -497,7 +551,11 @@ function saveCurrentOrderState() {
 function loadOrderState(idx) {
   const o = orders[idx];
   cart = o.cart;
-  currentPriceListId = o.priceListId;
+  currentPriceMap = o.priceMap || {};
+  stopQrPolling();
+  const qrPanel = document.getElementById('qr-panel');
+  qrPanel.style.display = 'none'; qrPanel.innerHTML = '';
+  payRef = o.payRef; qrReceived = o.qrReceived; qrShownForDisplay = false;
   currentCustomerId = o.customerId;
   currentCustomerPoints = o.customerPoints;
   currentLoyaltyDiscountPercent = o.loyaltyDiscountPercent || 0;
@@ -508,8 +566,7 @@ function loadOrderState(idx) {
   document.getElementById('manual-discount-type').value = o.manualDiscountType;
   document.getElementById('manual-discount-value').value = o.manualDiscountValue;
   document.getElementById('coupon-input').value = o.couponInput;
-  document.getElementById('coupon-message').textContent = appliedCoupon ? `Đã áp dụng mã ${appliedCoupon.code}, giảm ${formatMoney(appliedCoupon.discount)}` : '';
-  document.getElementById('coupon-message').style.color = '#059669';
+  document.getElementById('coupon-message').textContent = '';
   document.getElementById('delivery-toggle').checked = o.isDelivery;
   document.getElementById('delivery-fields').style.display = o.isDelivery ? 'block' : 'none';
   document.getElementById('delivery-address').value = o.deliveryAddress;
@@ -526,7 +583,8 @@ function loadOrderState(idx) {
   document.querySelectorAll('.split-in').forEach(i => { i.value = (o.splitVals || {})[i.dataset.method] || ''; });
   document.getElementById('pos-message').innerHTML = '';
   renderCart();
-  renderTabs();
+  if (o.qrShown) hienQr();
+  if (String(o.customerPhone).trim().length >= 6) traCuuKhach();
 }
 
 function renderTabs() {
@@ -553,8 +611,10 @@ function renderTabs() {
       e.stopPropagation();
       const idx = parseInt(btn.dataset.idx, 10);
       if (orders[idx].cart.length && !confirm('Đơn này còn sản phẩm chưa thanh toán, đóng và bỏ đơn này?')) return;
+      // Dong mot tab KHAC tab dang mo: phai luu tab dang mo truoc, neu khong SDT/chiet khau/ghi chu dang go bi mat.
+      if (idx !== currentOrderIndex) saveCurrentOrderState();
       orders.splice(idx, 1);
-      if (currentOrderIndex >= idx) { currentOrderIndex = Math.max(0, currentOrderIndex - 1); }
+      if (idx < currentOrderIndex || currentOrderIndex >= orders.length) currentOrderIndex--;
       loadOrderState(currentOrderIndex);
     });
   });
@@ -569,7 +629,7 @@ function renderTabs() {
 const searchInput = document.getElementById('search-input');
 const searchResults = document.getElementById('search-results');
 let searchTimer = null;
-let currentPriceListId = null;
+let currentPriceMap = {};   // bang gia rieng cua nhom khach: {'ma_sp:ma_bien_the': gia}
 let currentCustomerId = null;
 let currentCustomerPoints = 0;
 let currentLoyaltyDiscountPercent = 0;
@@ -578,37 +638,58 @@ const customerPhoneInput = document.getElementById('customer-phone');
 let phoneTimer = null;
 customerPhoneInput.addEventListener('input', () => {
   clearTimeout(phoneTimer);
-  const phone = customerPhoneInput.value.trim();
-  currentPriceListId = null;
+  currentPriceMap = {};
   currentCustomerId = null;
   currentCustomerPoints = 0;
   currentLoyaltyDiscountPercent = 0;
   document.getElementById('customer-info').textContent = '';
-  updateTotals();
-  if (phone.length < 6) return;
-  phoneTimer = setTimeout(() => {
-    fetch('customer_lookup.php?phone=' + encodeURIComponent(phone))
-      .then(r => r.json())
-      .then(data => {
-        const infoEl = document.getElementById('customer-info');
-        if (data.found) {
-          currentPriceListId = data.price_list_id;
-          currentCustomerId = data.id;
-          currentCustomerPoints = data.loyalty_points;
-          currentLoyaltyDiscountPercent = data.loyalty_discount_percent || 0;
-          infoEl.innerHTML = renderCustomerInfo(data);
-          const addLast = document.getElementById('add-last-order');
-          if (addLast) addLast.addEventListener('click', () => {
-            (data.lan_truoc || []).forEach(it => { addToCart(it.id, null, it.name, it.price, it.sku); const c = cart.find(x => x.key === it.id + ':'); if (c) c.qty = it.qty; });
-            renderCart();
-          });
-        } else {
-          infoEl.textContent = 'Khách hàng mới';
-        }
-        updateTotals();
-      });
-  }, 400);
+  tinhLaiGiaGio();
+  if (customerPhoneInput.value.trim().length < 6) return;
+  phoneTimer = setTimeout(traCuuKhach, 400);
 });
+
+function traCuuKhach() {
+  clearTimeout(phoneTimer);
+  const phone = customerPhoneInput.value.trim();
+  const don = orders[currentOrderIndex];
+  fetch('customer_lookup.php?phone=' + encodeURIComponent(phone))
+    .then(r => r.json())
+    .then(data => {
+      // Tra loi ve tre: da go so khac hoac da chuyen sang don khac thi bo qua, tranh gan nham khach.
+      if (orders[currentOrderIndex] !== don || customerPhoneInput.value.trim() !== phone) return;
+      const infoEl = document.getElementById('customer-info');
+      if (data.found) {
+        currentPriceMap = data.bang_gia || {};
+        currentCustomerId = data.id;
+        currentCustomerPoints = data.loyalty_points;
+        currentLoyaltyDiscountPercent = data.loyalty_discount_percent || 0;
+        infoEl.innerHTML = renderCustomerInfo(data);
+        const addLast = document.getElementById('add-last-order');
+        if (addLast) addLast.addEventListener('click', () => {
+          (data.lan_truoc || []).forEach(it => { addToCart(it.id, null, it.name, it.price, it.sku); const c = cart.find(x => x.key === it.id + ':'); if (c) c.qty = it.qty; });
+          renderCart();
+        });
+      } else {
+        infoEl.textContent = 'Khách hàng mới';
+      }
+      tinhLaiGiaGio();
+    })
+    .catch(() => {});
+}
+
+function giaCho(id, variantId, giaLe) {
+  const g = currentPriceMap[id + ':' + (variantId ?? '')];
+  return g !== undefined ? parseFloat(g) : giaLe;
+}
+// Doi khach thi doi gia cac mon da co trong gio theo bang gia cua khach do (mon nao da sua gia tay thi giu nguyen).
+function tinhLaiGiaGio() {
+  cart.forEach(c => {
+    const g = giaCho(c.id, c.variantId, c.retail);
+    if (c.price === c.basePrice) c.price = g;
+    c.basePrice = g;
+  });
+  renderCart();
+}
 
 searchInput.addEventListener('input', () => {
   clearTimeout(searchTimer);
@@ -648,45 +729,35 @@ searchInput.addEventListener('keydown', (e) => {
   clearTimeout(searchTimer);
   const q = searchInput.value.trim();
   if (!q) return;
+  // Xoa o tim NGAY: quet lien tiep 2 mon ma cho may chu tra loi moi xoa thi ma thu hai bi noi vao ma thu nhat.
+  searchInput.value = '';
+  searchResults.style.display = 'none';
   scanCode(q);
 });
 
 // Dung chung cho ca may quet gun (Enter o tren) va camera (xem openScanner ben duoi) - 1 noi
 // duy nhat xu ly logic khop ma, tranh trung lap code giua 2 duong.
 function scanCode(q) {
-  fetch(searchUrl(q))
+  fetch('pos_search.php?q=' + encodeURIComponent(q))
     .then(r => r.json())
     .then(data => {
-      if (data.length === 1) {
-        const p = data[0];
+      // Uu tien mon trung khop tuyet doi SKU hoac ma vach (may chu danh dau 'khop').
+      const khop = data.filter(p => p.khop);
+      const p = khop.length === 1 ? khop[0] : (data.length === 1 ? data[0] : null);
+      if (p) {
         addToCart(p.id, p.variant_id, p.name, parseFloat(p.sell_price), p.sku, p.scale_qty);
         beepThanhCong();
-        searchInput.value = '';
-        searchResults.style.display = 'none';
-      } else if (data.length > 1) {
-        const exact = data.find(p => p.sku === q);
-        if (exact) {
-          addToCart(exact.id, exact.variant_id, exact.name, parseFloat(exact.sell_price), exact.sku, exact.scale_qty);
-          beepThanhCong();
-          searchInput.value = '';
-          searchResults.style.display = 'none';
-        } else {
-          // Quet/go ra NHIEU ket qua ma KHONG co ma nao trung khop tuyet doi - CHUA co gi
-          // duoc them vao gio hang. Phai canh bao ro (khac han tieng bip thanh cong) de nhan
-          // vien khong tuong nham da quet xong roi quet tiep mon hang ke tiep.
-          beepCanhBaoTrungMa();
-          doSearch(q);
-        }
-      } else {
-        beepCanhBaoTrungMa();
+        return;
       }
+      // Khong co, hoac ra NHIEU ket qua ma khong mon nao trung khop - CHUA co gi duoc them vao gio
+      // hang. Phai canh bao ro (khac han tieng bip thanh cong) de nhan vien khong quet tiep mon ke.
+      beepCanhBaoTrungMa();
+      if (!searchInput.value.trim()) { searchInput.value = q; doSearch(q); }
+    })
+    .catch(() => {
+      beepCanhBaoTrungMa();
+      if (!searchInput.value.trim()) searchInput.value = q;
     });
-}
-
-function searchUrl(q) {
-  let url = 'pos_search.php?q=' + encodeURIComponent(q);
-  if (currentPriceListId) { url += '&price_list_id=' + currentPriceListId; }
-  return url;
 }
 
 function renderSearchItems(data, hint) {
@@ -694,7 +765,7 @@ function renderSearchItems(data, hint) {
     <div class="search-item" data-i="${i}"
          style="padding:8px 12px;font-size:14px;cursor:pointer;display:flex;justify-content:space-between;">
       <span>${escapeHtml(p.name)} <span class="muted" style="font-family:monospace;font-size:12px;">(${escapeHtml(p.sku)})</span></span>
-      <span class="muted">${formatMoney(p.sell_price)} · Tồn: ${fmtQty(p.qty)}</span>
+      <span class="muted">${formatMoney(giaCho(p.id, p.variant_id, p.sell_price))} · Tồn: ${fmtQty(p.qty)}</span>
     </div>`).join('');
   searchResults.style.display = 'block';
   searchResults.querySelectorAll('.search-item').forEach(el => {
@@ -710,9 +781,10 @@ function renderSearchItems(data, hint) {
 }
 
 function doSearch(q) {
-  fetch(searchUrl(q))
+  fetch('pos_search.php?q=' + encodeURIComponent(q))
     .then(r => r.json())
     .then(data => {
+      if (searchInput.value.trim() !== q) return;   // da go tiep / da chon xong
       if (data.length) { renderSearchItems(data, ''); return; }
       // Khong ra gi: thu goi y ten gan giong (go sai chinh ta, thieu dau)
       fetch('pos_search.php?fuzzy=1&q=' + encodeURIComponent(q))
@@ -763,11 +835,22 @@ function warnPrice(c, p) {
   return '';
 }
 
-function addToCart(id, variantId, name, price, sku, addQty) {
+// Don dang gui len may chu; mon quet them trong luc cho duoc giu lai, khong thi mat theo don vua xong.
+let donDangGui = null;
+const hangCho = [];
+function xongGuiDon() {
+  donDangGui = null;
+  hangCho.splice(0).forEach(a => addToCart(...a));
+}
+
+function addToCart(id, variantId, name, giaLe, sku, addQty) {
+  if (donDangGui && orders[currentOrderIndex] === donDangGui) { hangCho.push([id, variantId, name, giaLe, sku, addQty]); return; }
+  giaLe = parseFloat(giaLe) || 0;
+  const price = giaCho(id, variantId, giaLe);
   const key = id + ':' + (variantId ?? '');
   const existing = cart.find(c => c.key === key);
   const aq = parseFloat(addQty) > 0 ? parseFloat(addQty) : 1;   // hang can dien tu: so luong lay tu ma can
-  if (existing) { existing.qty = Math.round((existing.qty + aq) * 1000) / 1000; } else { cart.push({ key, id, variantId, name, price, basePrice: price, sku: sku || '', qty: aq }); loadProdStats(id); }
+  if (existing) { existing.qty = Math.round((existing.qty + aq) * 1000) / 1000; } else { cart.push({ key, id, variantId, name, retail: giaLe, price, basePrice: price, sku: sku || '', qty: aq }); loadProdStats(id); }
   renderCart();
 }
 
@@ -873,15 +956,35 @@ function getShippingFee() {
   return parseFloat(document.getElementById('shipping-fee').value) || 0;
 }
 
-function updateTotals() {
+// Mot noi duy nhat tinh tong tien tren man hinh, CUNG CONG THUC voi pos_checkout.php (chiet khau tay + ma giam
+// gia + khach than thiet + khuyen mai tu dong, tran 50%, lam tron nghin dong neu bat, roi moi cong phi giao).
+function tinhTong() {
   const subTotal = cart.reduce((s, c) => s + c.price * c.qty, 0);
-  const manualDiscount = getManualDiscount(subTotal);
-  const couponDiscount = appliedCoupon ? appliedCoupon.discount : 0;
-  const loyaltyDiscount = subTotal * currentLoyaltyDiscountPercent / 100;
-  const discountRequested = manualDiscount + couponDiscount + loyaltyDiscount;
-  const discount = Math.min(subTotal * 0.5, discountRequested);
+  const km = khuyenMai.find(k => subTotal >= k.min);
+  const xin = getManualDiscount(subTotal) + giamTheoMa(subTotal)
+    + subTotal * currentLoyaltyDiscountPercent / 100 + (km ? subTotal * km.pct / 100 : 0);
+  const discount = Math.min(subTotal * 0.5, xin);
+  let hang = Math.max(0, subTotal - discount);
+  if (roundTotal) hang = Math.round(hang / 1000) * 1000;
   const shippingFee = getShippingFee();
-  const total = Math.max(0, subTotal - discount) + shippingFee;
+  return { subTotal, discount, xin, shippingFee, total: hang + shippingFee };
+}
+function giamTheoMa(subTotal) {
+  if (!appliedCoupon || subTotal < appliedCoupon.min) return 0;
+  return Math.min(subTotal, appliedCoupon.type === 'PERCENT' ? subTotal * appliedCoupon.value / 100 : appliedCoupon.value);
+}
+function veThongBaoMa(subTotal) {
+  if (!appliedCoupon) return;
+  const el = document.getElementById('coupon-message');
+  const du = subTotal >= appliedCoupon.min;
+  el.style.color = du ? '#059669' : '#d97706';
+  el.textContent = du ? `Đã áp dụng mã ${appliedCoupon.code}, giảm ${formatMoney(giamTheoMa(subTotal))}`
+    : `Mã ${appliedCoupon.code} chỉ giảm cho đơn từ ${formatMoney(appliedCoupon.min)} — đơn này chưa đủ`;
+}
+
+function updateTotals() {
+  const { subTotal, discount, xin: discountRequested, shippingFee, total } = tinhTong();
+  veThongBaoMa(subTotal);
   document.getElementById('cart-subtotal').textContent = formatMoney(subTotal);
   document.getElementById('coupon-discount').textContent = formatMoney(discount);
   document.getElementById('discount-capped-note').style.display = discountRequested > discount + 0.5 ? 'block' : 'none';
@@ -889,6 +992,13 @@ function updateTotals() {
   document.getElementById('cart-total').textContent = formatMoney(total);
   renderCashSuggestions(total);
   updateChange();
+  const qrImg = document.getElementById('qr-img');
+  if (qrImg && qrShownForDisplay) {   // gio hang doi thi so tien trong ma QR phai doi theo
+    const st = qrState();
+    if (qrImg.getAttribute('src') !== st.url) qrImg.src = st.url;
+    document.getElementById('qr-amt').textContent = formatMoney(st.total) + ' đ';
+    renderQrStatus();
+  }
   if (displayChannel) {
     const qrInfo = (typeof qrShownForDisplay !== 'undefined' && qrShownForDisplay && typeof payRef !== 'undefined' && payRef && total > 0)
       ? { url: `https://img.vietqr.io/image/${bankCode}-${bankAccount}-compact2.png?amount=${Math.round(total)}&addInfo=${encodeURIComponent(payRef)}&accountName=${encodeURIComponent(bankAccountName)}`, ref: payRef, received: qrReceived }
@@ -922,12 +1032,7 @@ document.getElementById('delivery-toggle').addEventListener('change', (e) => {
   updateTotals();
 });
 
-function currentOrderTotal() {
-  const subTotal = cart.reduce((s, c) => s + c.price * c.qty, 0);
-  const loyaltyDiscount = subTotal * currentLoyaltyDiscountPercent / 100;
-  const discount = Math.min(subTotal * 0.5, getManualDiscount(subTotal) + (appliedCoupon ? appliedCoupon.discount : 0) + loyaltyDiscount);
-  return Math.max(0, subTotal - discount) + getShippingFee();
-}
+function currentOrderTotal() { return tinhTong().total; }
 function splitSum() {
   let sum = 0;
   document.querySelectorAll('.split-in').forEach(i => { sum += Math.max(0, parseFloat(i.value) || 0); });
@@ -943,10 +1048,7 @@ function updateSplitInfo() {
 }
 function updateChange() {
   updateSplitInfo();
-  const subTotal = cart.reduce((s, c) => s + c.price * c.qty, 0);
-  const loyaltyDiscount = subTotal * currentLoyaltyDiscountPercent / 100;
-  const discount = Math.min(subTotal * 0.5, getManualDiscount(subTotal) + (appliedCoupon ? appliedCoupon.discount : 0) + loyaltyDiscount);
-  const total = Math.max(0, subTotal - discount) + getShippingFee();
+  const total = currentOrderTotal();
   const given = parseFloat(document.getElementById('cash-given').value) || 0;
   const change = given - Math.max(0, total);
   document.getElementById('cash-change').textContent = formatMoney(Math.max(0, change));
@@ -968,19 +1070,16 @@ document.getElementById('coupon-apply-btn').addEventListener('click', () => {
         msgEl.style.color = '#dc2626';
         msgEl.textContent = data.error;
       } else {
-        appliedCoupon = { code: data.code, discount: data.discount };
-        msgEl.style.color = '#059669';
-        msgEl.textContent = `Đã áp dụng mã ${data.code}, giảm ${formatMoney(data.discount)}`;
+        appliedCoupon = { code: data.code, type: data.type, value: data.value, min: data.min };
       }
       updateTotals();
     });
 });
 
-let checkoutIdemKey = (self.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2);
 function buildCheckoutPayload() {
   return {
     csrf: csrfToken,
-    idem_key: checkoutIdemKey,
+    idem_key: orders[currentOrderIndex].idemKey,
     items: cart.map(c => ({ product_id: c.id, variant_id: c.variantId, quantity: c.qty, unit_price: c.price })),
     payment_method: document.getElementById('payment-method').value,
     customer_phone: document.getElementById('customer-phone').value,
@@ -999,7 +1098,7 @@ function buildCheckoutPayload() {
     paid_amount: document.getElementById('split-toggle').checked
       ? splitSum()
       : (document.getElementById('partial-payment-toggle').checked ? (parseFloat(document.getElementById('paid-amount').value) || 0) : null),
-    pay_ref: (typeof qrShownForDisplay !== 'undefined' && qrShownForDisplay && payRef) ? payRef : null,
+    pay_ref: (payRef && (qrShownForDisplay || qrReceived > 0)) ? payRef : null,
     payments: document.getElementById('split-toggle').checked ? (() => {
       const m = {};
       document.querySelectorAll('.split-in').forEach(i => { const v = parseFloat(i.value) || 0; if (v > 0) m[i.dataset.method] = v; });
@@ -1024,13 +1123,19 @@ document.getElementById('partial-payment-toggle').addEventListener('change', (e)
   document.getElementById('partial-payment-fields').style.display = e.target.checked ? 'block' : 'none';
 });
 
-function resetOrderAfterCheckout() {
-  payRef = null; qrReceived = 0; qrShownForDisplay = false; stopQrPolling();
-  const qp = document.getElementById('qr-panel'); if (qp) { qp.style.display = 'none'; qp.innerHTML = ''; }
-  checkoutIdemKey = (self.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2);
+// Don `don` da xong: bo tab cua no. Trong luc cho may chu nguoi dung co the da sang tab khac - khong duoc xoa nham tab do.
+function resetOrderAfterCheckout(don) {
+  const idx = orders.indexOf(don);
+  if (idx < 0) return;
+  if (idx !== currentOrderIndex) {
+    orders.splice(idx, 1);
+    if (idx < currentOrderIndex) currentOrderIndex--;
+    renderTabs();
+    return;
+  }
   if (orders.length > 1) {
-    orders.splice(currentOrderIndex, 1);
-    currentOrderIndex = Math.min(currentOrderIndex, orders.length - 1);
+    orders.splice(idx, 1);
+    currentOrderIndex = Math.min(idx, orders.length - 1);
   } else {
     orders[0] = makeEmptyOrder();
     currentOrderIndex = 0;
@@ -1041,7 +1146,7 @@ function resetOrderAfterCheckout() {
 document.getElementById('checkout-btn').addEventListener('click', () => {
   const msgBox = document.getElementById('pos-message');
   msgBox.innerHTML = '';
-  if (!cart.length) return;
+  if (!cart.length || donDangGui) return;
   if (requireCustomerPhone && !document.getElementById('customer-phone').value.trim()) {
     msgBox.innerHTML = '<div class="alert alert-error">Vui lòng nhập SĐT khách hàng trước khi thanh toán (bắt buộc theo cấu hình bán hàng).</div>';
     return;
@@ -1063,31 +1168,36 @@ document.getElementById('checkout-btn').addEventListener('click', () => {
   }
 
   const btn = document.getElementById('checkout-btn');
+  const don = orders[currentOrderIndex];
+  const payload = buildCheckoutPayload();
+  const khachDua = parseFloat(document.getElementById('cash-given').value) || 0;
 
   if (isOfflineMode()) {
-    addToOfflineQueue(buildCheckoutPayload());
+    addToOfflineQueue(payload);
     msgBox.innerHTML = '<div class="alert alert-success">Không có mạng — đã lưu đơn hàng tạm trên máy này, sẽ tự động đồng bộ khi có mạng trở lại.</div>';
     const successMsg = msgBox.innerHTML;
-    resetOrderAfterCheckout();
+    resetOrderAfterCheckout(don);
     msgBox.innerHTML = successMsg;
     updateOfflineBanner();
     return;
   }
 
   btn.disabled = true;
+  const nhanCu = btn.innerHTML;
   btn.textContent = 'Đang xử lý...';
+  donDangGui = don;
 
   fetch('pos_checkout.php', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(buildCheckoutPayload()),
+    body: JSON.stringify(payload),
   })
     .then(r => r.json())
     .then(data => {
       if (data.duplicate) {
         // Don trung vua tao: hoi lai, dong y thi gui lai kem co xac nhan
         if (confirm(data.error + '\n\nVẫn tạo đơn mới?')) {
-          const p2 = buildCheckoutPayload(); p2.confirm_duplicate = true;
+          const p2 = { ...payload, confirm_duplicate: true };
           return fetch('pos_checkout.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p2) }).then(r => r.json());
         }
         return { error: 'Đã hủy, không tạo đơn trùng.' };
@@ -1098,37 +1208,39 @@ document.getElementById('checkout-btn').addEventListener('click', () => {
       if (data.error) {
         msgBox.innerHTML = `<div class="alert alert-error">${escapeHtml(data.error)}</div>`;
       } else {
-        msgBox.innerHTML = `<div class="alert alert-success">Đã tạo đơn hàng ${escapeHtml(data.code)} thành công! <a href="order_print.php?id=${data.order_id}" target="_blank">In hóa đơn</a></div>`;
+        msgBox.innerHTML = `<div class="alert alert-success">Đã tạo đơn hàng ${escapeHtml(data.code)} thành công! Tổng tiền <b>${formatMoney(data.total)}</b>${khachDua > data.total ? ', thối lại <b>' + formatMoney(khachDua - data.total) + '</b>' : ''}. <a href="order_print.php?id=${data.order_id}" target="_blank">In hóa đơn</a></div>`;
         lastOrderId = data.order_id;
         document.getElementById('qa-print-last') && (document.getElementById('qa-print-last').disabled = false);
         if (autoPrintReceipt) { window.open('order_print.php?id=' + data.order_id, '_blank'); }
         const successMsg = msgBox.innerHTML;
-        resetOrderAfterCheckout();
+        resetOrderAfterCheckout(don);
         msgBox.innerHTML = successMsg;
       }
     })
     .catch(() => {
       // Mất mạng ngay lúc thanh toán: chuyển sang lưu offline thay vì báo lỗi mất luôn đơn.
-      addToOfflineQueue(buildCheckoutPayload());
+      addToOfflineQueue(payload);
       msgBox.innerHTML = '<div class="alert alert-success">Không kết nối được máy chủ — đã lưu đơn hàng tạm trên máy này, sẽ tự động đồng bộ khi có mạng trở lại.</div>';
       const successMsg = msgBox.innerHTML;
-      resetOrderAfterCheckout();
+      resetOrderAfterCheckout(don);
       msgBox.innerHTML = successMsg;
       updateOfflineBanner();
     })
-    .finally(() => { btn.disabled = false; btn.textContent = 'Thanh toán'; });
+    .finally(() => { btn.disabled = false; btn.innerHTML = nhanCu; xongGuiDon(); });
 });
 
 document.getElementById('draft-btn').addEventListener('click', () => {
   const msgBox = document.getElementById('pos-message');
   msgBox.innerHTML = '';
-  if (!cart.length) return;
+  if (!cart.length || donDangGui) return;
 
   const btn = document.getElementById('draft-btn');
   btn.disabled = true;
   btn.textContent = 'Đang xử lý...';
 
+  const don = orders[currentOrderIndex];
   const payload = buildCheckoutPayload();
+  donDangGui = don;
   payload.draft = true;
   payload.paid_amount = null;
 
@@ -1144,14 +1256,14 @@ document.getElementById('draft-btn').addEventListener('click', () => {
       } else {
         msgBox.innerHTML = `<div class="alert alert-success">Đã lưu đơn hàng ${escapeHtml(data.code)} — chờ xử lý. <a href="order_view.php?id=${data.order_id}">Xem đơn hàng</a></div>`;
         const successMsg = msgBox.innerHTML;
-        resetOrderAfterCheckout();
+        resetOrderAfterCheckout(don);
         msgBox.innerHTML = successMsg;
       }
     })
     .catch(() => {
       msgBox.innerHTML = '<div class="alert alert-error">Không kết nối được máy chủ, vui lòng thử lại.</div>';
     })
-    .finally(() => { btn.disabled = false; btn.textContent = 'Đặt hàng — xử lý sau (chưa thu tiền, chưa giao)'; });
+    .finally(() => { btn.disabled = false; btn.textContent = 'Đặt hàng — xử lý sau (chưa thu tiền, chưa giao)'; xongGuiDon(); });
 });
 
 document.getElementById('manual-discount-type').value = defaultDiscountUnit;
@@ -1295,7 +1407,9 @@ function renderQrStatus() {
 }
 function pollQr() {
   if (!payRef) return;
-  fetch('bank_status.php?ref=' + encodeURIComponent(payRef), { cache: 'no-store' }).then(r => r.json()).then(d => {
+  const ref = payRef;
+  fetch('bank_status.php?ref=' + encodeURIComponent(ref), { cache: 'no-store' }).then(r => r.json()).then(d => {
+    if (payRef !== ref) return;   // da chuyen sang don khac trong luc cho
     qrReceived = d.received || 0;
     renderQrStatus();
     broadcastCart();
@@ -1320,11 +1434,16 @@ on('qa-qr-payment', 'click', () => {
     panel.innerHTML = '<div class="muted">Giỏ hàng chưa có sản phẩm để tạo mã QR.</div>';
     return;
   }
+  hienQr();
+});
+
+function hienQr() {
+  const panel = document.getElementById('qr-panel');
   if (!payRef) payRef = newPayRef();
   qrReceived = 0;
   const st = qrState();
   panel.style.display = 'block';
-  panel.innerHTML = `<img src="${st.url}" alt="Mã QR thanh toán" style="max-width:260px;"><div style="margin-top:8px;font-weight:600;">${formatMoney(st.total)} đ</div>
+  panel.innerHTML = `<img id="qr-img" src="${st.url}" alt="Mã QR thanh toán" style="max-width:260px;"><div id="qr-amt" style="margin-top:8px;font-weight:600;">${formatMoney(st.total)} đ</div>
     <div class="muted" style="font-size:12px;">Nội dung: <b>${payRef}</b> — khách quét bằng app ngân hàng</div>
     <div id="qr-status" style="margin-top:6px;font-size:13px;"></div>
     <div class="muted" style="font-size:11.5px;margin-top:4px;">Khách đã chuyển khoản trên màn hình phụ của khách? Mở "Màn hình khách" để khách tự quét.</div>`;
@@ -1334,7 +1453,7 @@ on('qa-qr-payment', 'click', () => {
   stopQrPolling();
   qrPollTimer = setInterval(pollQr, 3000);
   pollQr();
-});
+}
 
 on('qa-batches', 'click', () => {
   const panel = document.getElementById('batches-panel');
@@ -1375,20 +1494,15 @@ on('qa-offline', 'click', () => {
   updateOfflineBanner();
   if (!forceOfflineMode) syncOfflineQueue();
 
-  const panel = document.getElementById('offline-panel');
-  panel.style.display = 'block';
-  const queue = getOfflineQueue();
-  if (!queue.length) {
-    panel.innerHTML = `<div class="muted">${forceOfflineMode ? 'Đã bật chế độ Offline — đơn hàng thanh toán từ giờ sẽ lưu tạm trên máy này.' : 'Không có đơn nào đang chờ đồng bộ.'}</div>`;
-  } else {
-    panel.innerHTML = '<b style="font-size:13px;">Đơn hàng đang chờ đồng bộ:</b>' + queue.map(q => `
-      <div style="padding:6px 0;border-top:1px solid #f1f5f9;font-size:13px;">
-        ${new Date(q.createdAt).toLocaleString('vi-VN')} — ${q.payload.items.length} sản phẩm
-        ${q.error ? `<span class="muted" style="color:#dc2626;"> · Lỗi lần trước: ${escapeHtml(q.error)}</span>` : ''}
-      </div>`).join('');
-  }
+  renderOfflinePanel();
 });
 
+document.getElementById('offline-view').addEventListener('click', (e) => {
+  e.preventDefault();
+  setBrowseMode(false);
+  renderOfflinePanel();
+  document.getElementById('offline-panel').scrollIntoView({ block: 'center' });
+});
 document.getElementById('offline-sync-now')?.addEventListener('click', (e) => {
   e.preventDefault();
   if (forceOfflineMode) { alert('Đang bật chế độ Offline thủ công — tắt "Bán hàng Offline" trước khi đồng bộ.'); return; }

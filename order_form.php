@@ -131,6 +131,7 @@ unset($_SESSION['order_copy']);
   <div style="display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding-top:8px;">
     <span>Tổng tiền</span><b id="grand-total" style="font-size:18px;color:#2563eb;">0</b>
   </div>
+  <p class="muted" style="font-size:12px;margin:6px 0 0;">Chưa trừ chiết khấu khách thân thiết và khuyến mại tự động (nếu có) — hệ thống tự trừ khi tạo đơn.</p>
 </div>
 
 <div style="max-width:800px;text-align:right;">
@@ -158,6 +159,7 @@ searchInput.addEventListener('input', () => {
     fetch('pos_search.php?q=' + encodeURIComponent(q))
       .then(r => r.json())
       .then(data => {
+        if (searchInput.value.trim() !== q) return;   // tra loi ve tre: da quet xong / go tiep, dung bat lai danh sach
         if (!data.length) { searchResults.style.display = 'none'; return; }
         searchResults.innerHTML = data.map((p, i) => `
           <div class="s-item" data-i="${i}" style="padding:8px 12px;font-size:14px;cursor:pointer;">
@@ -167,7 +169,7 @@ searchInput.addEventListener('input', () => {
         searchResults.querySelectorAll('.s-item').forEach(el => {
           el.addEventListener('click', () => {
             const p = data[parseInt(el.dataset.i, 10)];
-            addLine(p.id, p.variant_id, p.name, parseFloat(p.sell_price) || 0);
+            addLine(p.id, p.variant_id, p.name, parseFloat(p.sell_price) || 0, p.scale_qty);
             searchInput.value = '';
             searchResults.style.display = 'none';
           });
@@ -181,6 +183,7 @@ searchInput.addEventListener('input', () => {
 searchInput.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   e.preventDefault();
+  clearTimeout(timer);
   const q = searchInput.value.trim();
   if (!q) return;
   scanCode(q);
@@ -190,18 +193,19 @@ function scanCode(q) {
   fetch('pos_search.php?q=' + encodeURIComponent(q))
     .then(r => r.json())
     .then(data => {
-      const p = data.length === 1 ? data[0] : data.find(x => x.sku === q);
+      const p = data.find(x => x.khop) || (data.length === 1 ? data[0] : null);
       if (!p) return;
-      addLine(p.id, p.variant_id, p.name, parseFloat(p.sell_price) || 0);
+      addLine(p.id, p.variant_id, p.name, parseFloat(p.sell_price) || 0, p.scale_qty);
       searchInput.value = '';
       searchResults.style.display = 'none';
     });
 }
 
-function addLine(id, variantId, name, price) {
+function addLine(id, variantId, name, price, addQty) {
+  const aq = parseFloat(addQty) > 0 ? parseFloat(addQty) : 1;   // ma can dien tu: so luong nam trong ma
   const key = id + ':' + (variantId ?? '');
   const existing = lines.find(l => l.key === key);
-  if (existing) { existing.qty += 1; } else { lines.push({ key, id, variantId, name, qty: 1, price }); }
+  if (existing) { existing.qty = Math.round((existing.qty + aq) * 1000) / 1000; } else { lines.push({ key, id, variantId, name, qty: aq, price }); }
   render();
 }
 
@@ -215,7 +219,7 @@ function render() {
         <td>${esc(l.name)}</td>
         <td class="text-right"><input type="number" min="0.001" step="0.001" value="${l.qty}" data-i="${i}" data-f="qty" style="width:70px;text-align:right;padding:4px;border:1px solid #cbd5e1;border-radius:6px;"></td>
         <td class="text-right"><input type="number" min="0" value="${l.price}" data-i="${i}" data-f="price" style="width:110px;text-align:right;padding:4px;border:1px solid #cbd5e1;border-radius:6px;"></td>
-        <td class="text-right">${fmt(l.qty * l.price)}</td>
+        <td class="text-right tt">${fmt(l.qty * l.price)}</td>
         <td class="text-right"><a href="#" data-i="${i}" class="remove" style="color:#ef4444;font-size:12px;">Xóa</a></td>
       </tr>`).join('');
     body.querySelectorAll('input[data-f]').forEach(inp => {
@@ -223,6 +227,7 @@ function render() {
         const i = parseInt(inp.dataset.i, 10);
         const v = parseFloat(inp.value) || 0;
         if (inp.dataset.f === 'qty') lines[i].qty = v; else lines[i].price = v;
+        inp.closest('tr').querySelector('.tt').textContent = fmt(lines[i].qty * lines[i].price);
         totals();
       });
     });
@@ -292,6 +297,8 @@ function message(html, isError) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+// Mat mang giua chung roi bam lai: may chu nhan ra cung mot don, khong tao don thu hai.
+const idemKey = (self.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2);
 const submitBtn = document.getElementById('submit-btn');
 submitBtn.addEventListener('click', () => {
   const phone = document.getElementById('f-phone').value.trim();
@@ -307,6 +314,7 @@ submitBtn.addEventListener('click', () => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       csrf: csrfToken,
+      idem_key: idemKey,
       draft: true,
       is_delivery: true,
       source: 'ONLINE',

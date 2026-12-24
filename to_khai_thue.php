@@ -32,6 +32,7 @@ $tabNhan = ['sansang' => 'Sẵn sàng kê khai', 'tonghop' => 'Tổng hợp theo
     '01cnkd' => 'Tờ khai quý 01/CNKD', '02qtt' => 'Quyết toán TNCN', 'thumua' => 'Bảng kê thu mua không hóa đơn', 'giam43' => 'Giảm 30% TNCN (NĐ 398)',
     'ddkd' => 'Thông báo địa điểm KD', 'bkstk' => 'Thông báo số tài khoản', 'bkhtk' => 'Bảng kê tồn kho, máy móc'];
 if (!isset($dsMau[$mau])) $mau = 'tonghop';
+$loai = ['establish' => 'Thành lập', 'change' => 'Thay đổi thông tin', 'suspend' => 'Tạm ngừng', 'resume' => 'Khôi phục trước hạn', 'close' => 'Chấm dứt'];   // mau 01/TB-DDKD
 $nhomThue = getSetting('accounting_tax_group', '2') === '3' ? '3' : '2';   // 2: TNCN theo % doanh thu, 3: theo thu nhập
 
 // Luu thong tin nguoi nop thue (dung cho dau to khai)
@@ -138,7 +139,7 @@ if ($mau === '01cnkd') {
     $phaiNop = max(0.0, $net);
     $kho = ['dau' => 0.0, 'nhap' => 0.0, 'xuat' => 0.0, 'cuoi' => 0.0];
     try {
-        $st = $pdo->prepare('SELECT COALESCE(SUM(i.quantity * p.cost_price),0) FROM inventory i JOIN products p ON p.id=i.product_id JOIN branches b ON b.id=i.branch_id WHERE b.tenant_id=?');
+        $st = $pdo->prepare('SELECT COALESCE(SUM(i.quantity * COALESCE(v.cost_price, p.cost_price)),0) FROM inventory i JOIN products p ON p.id=i.product_id LEFT JOIN product_variants v ON v.id=i.variant_id JOIN branches b ON b.id=i.branch_id WHERE b.tenant_id=?');
         $st->execute([$tenantId]);
         $kho['cuoi'] = (float) $st->fetchColumn();
         $st = $pdo->prepare('SELECT COALESCE(SUM(sri.quantity * sri.cost_price),0) FROM stock_receipt_items sri JOIN stock_receipts sr ON sr.id=sri.receipt_id JOIN branches b ON b.id=sr.branch_id WHERE YEAR(sr.created_at)=? AND b.tenant_id=?');
@@ -189,7 +190,7 @@ if ($mau === '01cnkd') {
     }
     $form = tkMauThuMua($nnt, $tu, $den, $rows, $tong);
 } elseif ($mau === 'ddkd') {
-    $lo = isset(['establish' => 1, 'change' => 1, 'suspend' => 1, 'resume' => 1, 'close' => 1][$_GET['loai'] ?? '']) ? $_GET['loai'] : 'establish';
+    $lo = isset($loai[(string) ($_GET['loai'] ?? '')]) ? $_GET['loai'] : 'establish';
     $st = $pdo->prepare('SELECT name, address, phone FROM branches WHERE tenant_id = ? ORDER BY id');
     $st->execute([$tenantId]);
     $form = tkMauDdkd($nnt, $lo, $st->fetchAll());
@@ -202,11 +203,11 @@ if ($mau === '01cnkd') {
     }
     $form = tkMauStk($nnt, $acc, $nnt['ten']);
 } elseif ($mau === 'bkhtk') {
-    $st = $pdo->prepare("SELECT p.name, p.unit, SUM(i.quantity) q, p.cost_price FROM inventory i JOIN products p ON p.id=i.product_id JOIN branches b ON b.id=i.branch_id
-        WHERE b.tenant_id=? AND i.quantity > 0 GROUP BY p.id, p.name, p.unit, p.cost_price ORDER BY p.name");
+    $st = $pdo->prepare("SELECT p.name, p.unit, SUM(i.quantity) q, SUM(i.quantity * COALESCE(v.cost_price, p.cost_price)) gt FROM inventory i JOIN products p ON p.id=i.product_id LEFT JOIN product_variants v ON v.id=i.variant_id JOIN branches b ON b.id=i.branch_id
+        WHERE b.tenant_id=? AND i.quantity > 0 GROUP BY p.id, p.name, p.unit ORDER BY p.name");
     $st->execute([$tenantId]);
     $hang = [];
-    foreach ($st->fetchAll() as $r) $hang[] = ['name' => $r['name'], 'unit' => (string) $r['unit'], 'qty' => (float) $r['q'], 'value' => (float) $r['q'] * (float) $r['cost_price']];
+    foreach ($st->fetchAll() as $r) $hang[] = ['name' => $r['name'], 'unit' => (string) $r['unit'], 'qty' => (float) $r['q'], 'value' => (float) $r['gt']];
     $st = $pdo->prepare('SELECT name, cost FROM fixed_assets WHERE tenant_id=? AND disposed_date IS NULL ORDER BY name');
     $st->execute([$tenantId]);
     $tsan = [];

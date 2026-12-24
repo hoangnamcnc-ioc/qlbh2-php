@@ -303,6 +303,7 @@ searchInput.addEventListener('input', () => {
     fetch('stock_receipt_search.php?q=' + encodeURIComponent(q))
       .then(r => r.json())
       .then(data => {
+        if (searchInput.value.trim() !== q) return;   // tra loi ve tre: da quet xong / go tiep, dung bat lai danh sach
         searchResults.innerHTML = data.map((p, i) => `
           <div class="s-item" data-i="${i}"
                style="padding:8px 12px;font-size:14px;cursor:pointer;">${esc(p.name)} <span class="muted" style="font-family:monospace;font-size:12px;">(${esc(p.sku)})</span></div>`).join('')
@@ -404,7 +405,7 @@ function nccHint(l) {
 function loadStats(l) {
   if (l.variantId || l.stats !== null) return;
   l.stats = { n: 0 };
-  fetch('stock_receipt_stats.php?product_id=' + encodeURIComponent(l.id)).then(r => r.json()).then(d => { l.stats = d || { n: 0 }; render(); }).catch(() => {});
+  fetch('stock_receipt_stats.php?product_id=' + encodeURIComponent(l.id)).then(r => r.json()).then(d => { l.stats = d || { n: 0 }; capNhatDong(lines.indexOf(l)); }).catch(() => {});
 }
 // Canh bao so luong / don gia lech nhieu so voi cac lan nhap truoc (hay go nham them so 0 hoac nham don vi)
 function qtyHint(l) {
@@ -422,7 +423,7 @@ function qtyHint(l) {
 function loadNcc(l) {
   if (l.variantId || l.ncc !== null) return;
   l.ncc = [];
-  fetch('ncc_gia.php?product_id=' + encodeURIComponent(l.id)).then(r => r.json()).then(d => { l.ncc = Array.isArray(d) ? d : []; render(); }).catch(() => {});
+  fetch('ncc_gia.php?product_id=' + encodeURIComponent(l.id)).then(r => r.json()).then(d => { l.ncc = Array.isArray(d) ? d : []; capNhatDong(lines.indexOf(l)); }).catch(() => {});
 }
 function costHint(l) {
   const base = l.baseCost || 0;
@@ -442,6 +443,24 @@ function costHint(l) {
   return '<div style="font-size:11px;color:#059669;margin-top:3px;">' + esc('✓ Giá nhập giảm ' + pct + ' so với lần trước (' + fmt(base) + ' → ' + fmt(l.cost) + ') — có thể tăng biên lãi hoặc giảm giá bán để bán nhanh hơn.') + '</div>';
 }
 
+function qtyLe(l) { return l.mode === 'lon' ? '= ' + fmtQty(l.qty) + ' lẻ' : ''; }
+function costNote(l) {
+  return (l.mode === 'lon' ? `<div class="muted" style="font-size:11px;">= ${fmt(l.cost)}/lẻ</div>` : '') + costHint(l) + nccHint(l) + qtyHint(l);
+}
+// Chi cap nhat cac o TINH RA cua mot dong. Khong ve lai ca bang khi dang go: ve lai se thay moi o nhap
+// lam mat con tro sau moi phim bam (go "120" chi con "1").
+function capNhatDong(i) {
+  const l = lines[i];
+  const tr = document.getElementById('lines-body').children[i];
+  if (!l || !tr) return;
+  tr.querySelector('.v-qty').value = l.qty;
+  tr.querySelector('.v-cost').value = l.cost;
+  tr.querySelector('.h-qty').textContent = qtyLe(l);
+  tr.querySelector('.h-cost').innerHTML = costNote(l);
+  tr.querySelector('.h-tt').textContent = fmt(l.qty * l.cost);
+  updateTotals();
+}
+
 function render() {
   const body = document.getElementById('lines-body');
   if (!lines.length) {
@@ -450,7 +469,7 @@ function render() {
     body.innerHTML = lines.map((l, i) => `
       <tr>
         <td>${esc(l.name)}<input type="hidden" name="product_id[]" value="${l.id}"><input type="hidden" name="variant_id[]" value="${l.variantId ?? ''}">
-          <input type="hidden" name="quantity[]" value="${l.qty}"><input type="hidden" name="cost_price[]" value="${l.cost}">
+          <input type="hidden" name="quantity[]" value="${l.qty}" class="v-qty"><input type="hidden" name="cost_price[]" value="${l.cost}" class="v-cost">
           <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">
             <input type="text" name="lot_number[]" value="${esc(l.lot)}" data-i="${i}" data-f="lot" placeholder="Số lô" maxlength="100" style="width:100px;font-size:12px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;">
             <input type="date" name="expiry_date[]" value="${esc(l.exp)}" data-i="${i}" data-f="exp" title="Hạn sử dụng" style="font-size:12px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;">
@@ -465,14 +484,13 @@ function render() {
         </td>
         <td class="text-right">
           <input type="number" min="0.001" step="0.001" value="${l.qtyInput}" data-i="${i}" data-f="qtyInput" style="width:70px;text-align:right;padding:4px;border:1px solid #cbd5e1;border-radius:6px;">
-          ${l.mode === 'lon' ? `<div class="muted" style="font-size:11px;">= ${fmtQty(l.qty)} lẻ</div>` : ''}
+          <div class="muted h-qty" style="font-size:11px;">${qtyLe(l)}</div>
         </td>
         <td class="text-right">
           <input type="number" min="0" value="${l.costInput}" data-i="${i}" data-f="costInput" style="width:100px;text-align:right;padding:4px;border:1px solid #cbd5e1;border-radius:6px;">
-          ${l.mode === 'lon' ? `<div class="muted" style="font-size:11px;">= ${fmt(l.cost)}/lẻ</div>` : ''}
-          ${costHint(l)}${nccHint(l)}${qtyHint(l)}
+          <div class="h-cost">${costNote(l)}</div>
         </td>
-        <td class="text-right">${fmt(l.qty * l.cost)}</td>
+        <td class="text-right h-tt">${fmt(l.qty * l.cost)}</td>
         <td class="text-right"><a href="#" data-i="${i}" class="remove" style="color:#ef4444;font-size:12px;">Xóa</a></td>
       </tr>`).join('');
     body.querySelectorAll('select[data-f="mode"]').forEach(sel => {
@@ -496,7 +514,7 @@ function render() {
         const f = inp.dataset.f;
         lines[i][f] = parseFloat(inp.value) || 0;
         recalc();
-        render();
+        capNhatDong(i);
       });
     });
     body.querySelectorAll('.remove').forEach(a => {
@@ -526,7 +544,7 @@ document.getElementById('discount-input').addEventListener('input', updateTotals
   render();
 });
 const supSel = document.querySelector('select[name="supplier_id"]');
-if (supSel) supSel.addEventListener('change', render);
+if (supSel) supSel.addEventListener('change', () => lines.forEach((l, i) => capNhatDong(i)));
 document.getElementById('extra-cost-input').addEventListener('input', updateTotals);
 
 function fmt(n) { return Math.round(n).toLocaleString('vi-VN'); }
