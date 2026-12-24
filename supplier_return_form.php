@@ -122,6 +122,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $pdo->prepare('UPDATE inventory SET quantity = quantity - ? WHERE id = ?')->execute([$qty, $invRow['id']]);
                 }
 
+                // Phieu nhap co chiet khau thi chi giam no theo gia da chiet khau (cung cach voi tra hang cua khach).
+                $subStmt = $pdo->prepare('SELECT COALESCE(SUM(quantity * cost_price), 0) FROM stock_receipt_items WHERE receipt_id = ?');
+                $subStmt->execute([$receiptId]);
+                $receiptSub = (float) $subStmt->fetchColumn();
+                if ($receiptSub > 0) {
+                    $refundTotal = round($refundTotal * max(0.0, $receiptSub - (float) $receiptRow['discount_amount']) / $receiptSub, 2);
+                }
+
                 $code = 'SRT' . substr((string) (int) round(microtime(true) * 1000), -8);
 
                 $pdo->prepare(

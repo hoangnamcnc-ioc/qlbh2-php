@@ -24,6 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $lines = [];
     if (is_array($raw)) {
         $chk = $pdo->prepare('SELECT id FROM products WHERE id = ? AND tenant_id = ?');
+        $chkV = $pdo->prepare('SELECT id FROM product_variants WHERE id = ? AND product_id = ? AND tenant_id = ?');
         foreach ($raw as $l) {
             $pid = (int) ($l['id'] ?? 0);
             $qty = (float) ($l['qty'] ?? 0);
@@ -31,6 +32,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($pid <= 0 || $qty <= 0 || $price < 0) continue;
             $chk->execute([$pid, $tenantId]);
             if (!$chk->fetchColumn()) continue;
+            if (!empty($l['variantId'])) {
+                $chkV->execute([(int) $l['variantId'], $pid, $tenantId]);
+                if (!$chkV->fetchColumn()) continue;
+            }
             $lines[] = ['pid' => $pid, 'vid' => !empty($l['variantId']) ? (int) $l['variantId'] : null, 'name' => mb_substr((string) ($l['name'] ?? ''), 0, 255), 'qty' => $qty, 'price' => $price];
         }
     }

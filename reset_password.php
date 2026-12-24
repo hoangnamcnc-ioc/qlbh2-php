@@ -3,7 +3,7 @@ require_once __DIR__ . '/inc_auth.php';
 require_once __DIR__ . '/inc_functions.php';
 
 $pdo = db();
-$token = $_GET['token'] ?? $_POST['token'] ?? '';
+$token = (string) ($_GET['token'] ?? $_POST['token'] ?? '');
 $error = null;
 $success = false;
 

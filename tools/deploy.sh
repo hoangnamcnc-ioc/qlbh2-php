@@ -23,10 +23,11 @@ ftp_mv()  { curl -s --user "$FTP_USERPASS" -Q "RNFR $REMOTE_DIR/$1" -Q "RNTO $RE
 
 if [ "${1:-}" = "--rollback" ]; then
   DIR="${2:?Chi ra thu muc sao luu}"
+  shopt -s dotglob   # tra ve ca file an nhu .htaccess
   for f in "$DIR"/*; do
     n=$(basename "$f"); echo "tra ve $n"; ftp_put "$f" "$n"
   done
-  echo "Da tra ve $(ls "$DIR" | wc -l) file."; exit 0
+  echo "Da tra ve $(ls -A "$DIR" | wc -l) file."; exit 0
 fi
 
 [ $# -gt 0 ] || { echo "Dung: tools/deploy.sh file1.php [file2.php ...]"; exit 1; }
@@ -35,7 +36,7 @@ for f in "$@"; do
   [ -f "$f" ] || { echo "Khong co file local: $f"; exit 1; }
   ftp_get "$f" "$BK/$f" || rm -f "$BK/$f"   # file moi chua co tren server thi khong co ban sao luu
 done
-echo "Da sao luu $(ls "$BK" | wc -l) file cu vao $BK"
+echo "Da sao luu $(ls -A "$BK" | wc -l) file cu vao $BK"
 
 PHP_FILES=(); for f in "$@"; do case "$f" in *.php) PHP_FILES+=("$f");; esac; done
 LINT=$(mktemp)

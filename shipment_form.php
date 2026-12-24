@@ -70,8 +70,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $fresh = $pdo->prepare('SELECT * FROM orders WHERE id = ? FOR UPDATE');
                 $fresh->execute([$orderId]);
-                huyDonHangTrongGiaoDich($pdo, $fresh->fetch(), (int) $currentUser['id'], 'Hàng hoàn về từ vận chuyển');
-                $cancelMsg = 'Hàng đã hoàn về: hệ thống đã hủy đơn, hoàn kho và hoàn tiền/công nợ.';
+                $freshOrder = $fresh->fetch();
+                // Don co the vua bi nguoi khac huy trong luc cho khoa: khong hoan kho/tien lan hai.
+                if ($freshOrder && $freshOrder['status'] !== 'CANCELLED') {
+                    huyDonHangTrongGiaoDich($pdo, $freshOrder, (int) $currentUser['id'], 'Hàng hoàn về từ vận chuyển');
+                    $cancelMsg = 'Hàng đã hoàn về: hệ thống đã hủy đơn, hoàn kho và hoàn tiền/công nợ.';
+                }
             }
         }
         $pdo->commit();

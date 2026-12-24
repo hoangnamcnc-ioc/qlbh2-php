@@ -107,7 +107,7 @@ if ($branchId) {
     $stockWhere = ' WHERE i.branch_id IN (SELECT id FROM branches WHERE tenant_id = ?)';
     $stockParam = [$tenantId];
 }
-$stockStmt = $pdo->prepare("SELECT COALESCE(SUM(i.quantity),0) AS qty, COALESCE(SUM(i.quantity * p.cost_price),0) AS val FROM inventory i JOIN products p ON p.id = i.product_id$stockWhere");
+$stockStmt = $pdo->prepare("SELECT COALESCE(SUM(i.quantity),0) AS qty, COALESCE(SUM(i.quantity * COALESCE(v.cost_price, p.cost_price)),0) AS val FROM inventory i JOIN products p ON p.id = i.product_id LEFT JOIN product_variants v ON v.id = i.variant_id$stockWhere");
 $stockStmt->execute($stockParam);
 $stockRow = $stockStmt->fetch();
 $totalStock = fmtQty($stockRow['qty']);

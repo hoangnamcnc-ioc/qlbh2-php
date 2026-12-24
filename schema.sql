@@ -1309,3 +1309,30 @@ CREATE TABLE IF NOT EXISTS order_shelf_deductions (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 ALTER TABLE order_auto_deductions ADD COLUMN shelf_taken DECIMAL(12,3) NOT NULL DEFAULT 0;
+
+-- Bo sung 24/12/2026: cac cot/bang da co tren may chu that (them bang script mot lan) nhung thieu trong tep nay,
+-- khien ban cai moi khong dang ky cua hang / them san pham duoc. May chu dang chay KHONG can chay lai.
+ALTER TABLE users ADD COLUMN phone VARCHAR(50) NULL;
+ALTER TABLE users ADD COLUMN custom_role_id INT NULL;
+ALTER TABLE products ADD COLUMN pack_unit VARCHAR(50) NULL;
+ALTER TABLE products ADD COLUMN pack_size DECIMAL(12,3) NOT NULL DEFAULT 1;
+ALTER TABLE tenants ADD COLUMN last_daily_report_at DATETIME NULL;
+ALTER TABLE tenants ADD COLUMN last_backup_email_at DATETIME NULL;
+
+CREATE TABLE IF NOT EXISTS custom_roles (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  tenant_id INT NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  permissions VARCHAR(500) NOT NULL DEFAULT '',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_custom_roles_tenant (tenant_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS tenant_backup_downloads (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  tenant_id INT NOT NULL,
+  token CHAR(64) NOT NULL UNIQUE,
+  filename VARCHAR(255) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

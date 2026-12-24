@@ -44,8 +44,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             foreach ($rows as $row) {
                 $sku = trim((string) ($row['sku'] ?? ''));
-                $quantity = str_replace([',', ' '], '', (string) ($row['quantity'] ?? ''));
-                if ($sku === '' || !is_numeric($quantity)) { $skipped++; continue; }
+                $quantity = parseSoNhapHoacNull((string) ($row['quantity'] ?? ''));
+                if ($sku === '' || $quantity === null) { $skipped++; continue; }
 
                 $prod = $pdo->prepare('SELECT id FROM products WHERE sku = ? AND tenant_id = ?');
                 $prod->execute([$sku, $tenantId]);

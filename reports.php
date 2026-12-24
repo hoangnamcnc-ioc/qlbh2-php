@@ -170,7 +170,7 @@ $byPaymentMethod = $stmt->fetchAll();
 
 // --- Doanh thu theo nhân viên bán hàng ---
 $stmt = $pdo->prepare(
-    "SELECT u.name AS staff_name, COUNT(o.id) AS order_count, SUM(o.total_amount) AS total
+    "SELECT o.sold_by_id, u.name AS staff_name, COUNT(o.id) AS order_count, SUM(o.total_amount) AS total
      FROM orders o JOIN branches b ON b.id = o.branch_id JOIN users u ON u.id = o.sold_by_id
      WHERE o.created_at BETWEEN ? AND ? AND o.status NOT IN ('CANCELLED','DRAFT') AND b.tenant_id = ?
      GROUP BY o.sold_by_id ORDER BY total DESC"
@@ -178,14 +178,14 @@ $stmt = $pdo->prepare(
 $stmt->execute([$fromDt, $toDt, $tenantId]);
 $byStaff = $stmt->fetchAll();
 $retSt = $pdo->prepare(
-    "SELECT u.name AS staff_name, COALESCE(SUM(r.refund_amount),0) AS tra_hang
+    "SELECT o.sold_by_id, COALESCE(SUM(r.refund_amount),0) AS tra_hang
      FROM order_returns r JOIN orders o ON o.id = r.order_id JOIN branches b ON b.id = o.branch_id JOIN users u ON u.id = o.sold_by_id
      WHERE r.created_at BETWEEN ? AND ? AND b.tenant_id = ? GROUP BY o.sold_by_id"
 );
 $retSt->execute([$fromDt, $toDt, $tenantId]);
 $retStMap = [];
-foreach ($retSt->fetchAll() as $r) { $retStMap[$r['staff_name']] = (float) $r['tra_hang']; }
-foreach ($byStaff as &$rowSt) { $rowSt['total'] = (float) $rowSt['total'] - ($retStMap[$rowSt['staff_name']] ?? 0); }
+foreach ($retSt->fetchAll() as $r) { $retStMap[$r['sold_by_id']] = (float) $r['tra_hang']; }
+foreach ($byStaff as &$rowSt) { $rowSt['total'] = (float) $rowSt['total'] - ($retStMap[$rowSt['sold_by_id']] ?? 0); }
 unset($rowSt);
 
 // --- Trả hàng trong kỳ ---

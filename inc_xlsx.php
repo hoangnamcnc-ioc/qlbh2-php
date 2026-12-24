@@ -139,6 +139,11 @@ function readXlsxRows(string $filePath): array
                 $value = (string) $cellEl->is->t;
             } else {
                 $value = (string) $cellEl->v;
+                // O SO that su luon dung dau cham thap phan: 1.125 phai la 1,125 chu khong phai 1.125 (nghin).
+                // Them so 0 cuoi de parseSoNhap() khong nham 3 chu so le voi dau phan cach nghin.
+                if (($type === '' || $type === 'n') && preg_match('/^-?\d+\.\d{3}$/', $value)) {
+                    $value .= '0';
+                }
             }
 
             $cellValues[$colIndex] = $value;
@@ -363,6 +368,25 @@ function downloadXlsx(array $rows, string $filename): void
 // cong" - san pham bi dat ten la "Chai", gia ban = 0. Gio doc theo TEN cot, chap nhan ca tieng
 // Viet lan tieng Anh, va bao loi ro rang neu thieu cot bat buoc.
 // ============================================================================
+
+/** Doc so tu file nhap: chap nhan 1.200.000 / 1,200,000 / 1200000 / 12,5 / 12.5. Tra null neu trong hoac khong phai so. */
+function parseSoNhapHoacNull(string $v): ?float
+{
+    $v = trim(str_replace([' ', "\xC2\xA0"], '', $v));
+    if (preg_match('/^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/', $v)) {
+        $v = str_replace(',', '.', str_replace('.', '', $v));
+    } elseif (preg_match('/^-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/', $v)) {
+        $v = str_replace(',', '', $v);
+    } elseif (substr_count($v, ',') === 1 && strpos($v, '.') === false) {
+        $v = str_replace(',', '.', $v);
+    }
+    return is_numeric($v) ? (float) $v : null;
+}
+
+function parseSoNhap(string $v): float
+{
+    return parseSoNhapHoacNull($v) ?? 0.0;
+}
 
 /** Chuan hoa tieu de cot de so sanh: bo dau tieng Viet, gop khoang trang, chu thuong. */
 function xlsxNormalizeHeader(string $value): string

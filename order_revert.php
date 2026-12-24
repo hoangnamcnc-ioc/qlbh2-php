@@ -21,7 +21,13 @@ if ($order) {
         $prevStatus = $pipeline[$idx - 1];
         $pdo->beginTransaction();
         try {
-            $pdo->prepare('UPDATE orders SET status = ? WHERE id = ?')->execute([$prevStatus, $orderId]);
+            // Chi lui khi don van o dung trang thai vua doc: 2 nguoi cung bam khong con lui 2 buoc / tru diem 2 lan.
+            $move = $pdo->prepare('UPDATE orders SET status = ? WHERE id = ? AND status = ?');
+            $move->execute([$prevStatus, $orderId, $order['status']]);
+            if ($move->rowCount() === 0) {
+                $pdo->rollBack();
+                redirect('order_view.php?id=' . $orderId);
+            }
             $pdo->prepare('INSERT INTO order_status_history (order_id, from_status, to_status, note, changed_by_id) VALUES (?,?,?,?,?)')
                 ->execute([$orderId, $order['status'], $prevStatus, 'Lùi bước xử lý (điều chỉnh nhầm)', $currentUser['id']]);
 

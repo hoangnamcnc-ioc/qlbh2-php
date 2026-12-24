@@ -71,7 +71,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // tế đã chi ra để trả nợ.
         $pdo->beginTransaction();
         try {
-            $pdo->prepare('UPDATE suppliers SET debt = debt - ? WHERE id = ?')->execute([$amount, $id]);
+            // Chi tru khi no hien tai con du: 2 nguoi cung tra khong lam no am va chi quy 2 lan.
+            $pay = $pdo->prepare('UPDATE suppliers SET debt = debt - ? WHERE id = ? AND debt >= ?');
+            $pay->execute([$amount, $id, $amount]);
+            if ($pay->rowCount() === 0) {
+                throw new RuntimeException('Công nợ vừa thay đổi');
+            }
             recordCashbookEntry($branchId, 'PAYMENT', $amount, 'Trả nợ NCC ' . $supplier['name'], 'CASH', $currentUser['id']);
             $pdo->commit();
             logActivity('SUPPLIER_DEBT_PAY', "supplier_id=$id amount=$amount");

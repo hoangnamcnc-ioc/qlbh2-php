@@ -20,8 +20,11 @@ $stmt = $pdo->prepare(
 $stmt->execute([$id]);
 $orders = $stmt->fetchAll();
 
-$validOrders = array_filter($orders, fn($o) => $o['status'] !== 'CANCELLED');
-$totalSpent = array_sum(array_map(fn($o) => (float) $o['total_amount'], $validOrders));
+// Tinh tren TOAN BO don (danh sach o tren chi lay 50 don gan nhat) - cung cach tinh hang the voi pos_checkout.php.
+$spentStmt = $pdo->prepare("SELECT COUNT(*), COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = ? AND status != 'CANCELLED'");
+$spentStmt->execute([$id]);
+[$orderCount, $totalSpent] = $spentStmt->fetch(PDO::FETCH_NUM);
+$totalSpent = (float) $totalSpent;
 
 $debtError = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['amount'])) {
@@ -149,7 +152,7 @@ require_once __DIR__ . '/inc_header.php';
   </div>
   <div class="card">
     <div class="muted" style="font-size:11px;text-transform:uppercase;margin-bottom:4px;">Số đơn hàng</div>
-    <div style="font-size:18px;font-weight:700;"><?= count($validOrders) ?></div>
+    <div style="font-size:18px;font-weight:700;"><?= (int) $orderCount ?></div>
   </div>
   <div class="card">
     <div class="muted" style="font-size:11px;text-transform:uppercase;margin-bottom:4px;">Hạng thẻ</div>

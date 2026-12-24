@@ -29,11 +29,18 @@ if ($order && $order['status'] !== 'CANCELLED') {
     $pdo->beginTransaction();
     try {
         // Khoa dong don roi doc lai trang thai: hai nguoi cung bam Huy se khong cung hoan kho/tien hai lan.
-        $lockSt = $pdo->prepare('SELECT status FROM orders WHERE id = ? FOR UPDATE');
+        $lockSt = $pdo->prepare('SELECT * FROM orders WHERE id = ? FOR UPDATE');
         $lockSt->execute([$orderId]);
-        if ($lockSt->fetchColumn() === 'CANCELLED') {
+        $order = $lockSt->fetch();
+        if (!$order || $order['status'] === 'CANCELLED') {
             $pdo->rollBack();
             redirect('order_view.php?id=' . $orderId . '&err=' . urlencode('Đơn hàng này đã được hủy từ trước.'));
+        }
+        // Phieu tra co the vua duoc lap boi nguoi khac trong luc cho khoa.
+        $returnCheck->execute([$orderId]);
+        if ((int) $returnCheck->fetchColumn() > 0) {
+            $pdo->rollBack();
+            redirect('order_view.php?id=' . $orderId . '&err=' . urlencode('Đơn này vừa có phiếu trả hàng nên không thể hủy nữa.'));
         }
         huyDonHangTrongGiaoDich($pdo, $order, (int) $currentUser['id'], $reason);
         $pdo->commit();

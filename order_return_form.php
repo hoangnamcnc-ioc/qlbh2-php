@@ -86,6 +86,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 $pdo->beginTransaction();
 
+                // Khoa dong don: khong cho huy don va tra hang chay song song (hoan kho/tien 2 lan).
+                $lockOrder = $pdo->prepare('SELECT * FROM orders WHERE id = ? FOR UPDATE');
+                $lockOrder->execute([$orderId]);
+                $orderRow = $lockOrder->fetch();
+                if (!$orderRow || $orderRow['status'] !== 'COMPLETED') {
+                    throw new RuntimeException('Đơn vừa đổi trạng thái, không tạo trả hàng được nữa');
+                }
+
                 $refundTotal = 0.0;
                 $lineData = [];
 

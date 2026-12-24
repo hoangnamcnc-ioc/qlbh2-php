@@ -21,17 +21,26 @@ if (empty($_SESSION['locked'])) {
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     checkCsrf();
-    $password = $_POST['password'] ?? '';
+    $password = (string) ($_POST['password'] ?? '');
+    // Gioi han so lan thu nhu trang dang nhap (dem rieng theo tai khoan dang khoa).
+    $lockAction = 'unlock_' . (int) $user['id'];
+    $lockLeft = rateLimitSecondsLeft($lockAction);
     $stmt = db()->prepare('SELECT password_hash FROM users WHERE id = ?');
     $stmt->execute([$user['id']]);
     $row = $stmt->fetch();
 
-    if ($row && password_verify($password, $row['password_hash'])) {
+    if ($lockLeft <= 0 && $row && password_verify($password, $row['password_hash'])) {
+        rateLimitReset($lockAction);
         $_SESSION['locked'] = false;
         logActivity('UNLOCK', $user['email'] ?? '');
         redirect('so_do_chuc_nang.php');
     }
-    $error = 'Mật khẩu không đúng.';
+    if ($lockLeft > 0) {
+        $error = 'Nhập sai quá nhiều lần. Vui lòng thử lại sau ' . (int) ceil($lockLeft / 60) . ' phút.';
+    } else {
+        rateLimitRecordFailure($lockAction);
+        $error = 'Mật khẩu không đúng.';
+    }
 }
 
 $storeLogo = getSetting('store_logo', '');

@@ -125,7 +125,7 @@ function bankXuLyGiaoDich(PDO $pdo, int $tenantId, array $tx): array
             $lock->execute([$order['id']]);
             $order = $lock->fetch();
             $userId = bankSystemUserId($tenantId);
-            $applied = $userId ? bankGhiThuDon($pdo, $order, $amount, $userId, 'Thu chuyển khoản đơn hàng ' . $order['code'] . ' (tự đối soát)') : 0.0;
+            $applied = $userId && $order['status'] !== 'CANCELLED' ? bankGhiThuDon($pdo, $order, $amount, $userId, 'Thu chuyển khoản đơn hàng ' . $order['code'] . ' (tự đối soát)') : 0.0;
             if ($applied > 0) {
                 $status = 'MATCHED'; $orderId = (int) $order['id']; $orderCode = $order['code'];
             }

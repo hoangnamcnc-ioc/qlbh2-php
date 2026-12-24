@@ -391,15 +391,23 @@ function requireSuperAdmin(): array
 // (khong phai session) - ke tan cong xoa cookie/mo tab an danh se duoc session moi tinh, vo hieu
 // hoan toan khoa kieu session. Khoa theo IP (khong phai theo email) de chan ca kieu do quet nhieu
 // email tu 1 nguon.
+//
+// Dem THEM theo cap IP + email: bo dem theo IP bi xoa khi dang nhap dung, nen ke do mat khau chi can cu 4 lan
+// lai dang nhap tai khoan cua chinh minh la do tiep duoc mai. Bo dem theo email chi xoa khi dung email do dang nhap.
+function loginEmailAction(string $email): string
+{
+    return 'login_' . substr(md5(strtolower($email)), 0, 14); // cot action toi da 20 ky tu
+}
+
 function loginLockedUntil(string $email): int
 {
-    $secondsLeft = rateLimitSecondsLeft('login');
+    $secondsLeft = max(rateLimitSecondsLeft('login'), rateLimitSecondsLeft(loginEmailAction($email)));
     return $secondsLeft > 0 ? time() + $secondsLeft : 0;
 }
 
 function attemptLogin(string $email, string $password): ?array
 {
-    if (rateLimitSecondsLeft('login') > 0) {
+    if (loginLockedUntil($email) > 0) {
         return null;
     }
 
@@ -409,10 +417,12 @@ function attemptLogin(string $email, string $password): ?array
 
     if (!$user || !password_verify($password, $user['password_hash'])) {
         rateLimitRecordFailure('login');
+        rateLimitRecordFailure(loginEmailAction($email));
         return null;
     }
 
     rateLimitReset('login');
+    rateLimitReset(loginEmailAction($email));
     unset($user['password_hash']);
     // Doi session ID moi khi dang nhap thanh cong - chan "session fixation" (ke tan cong dat
     // truoc 1 session ID roi du nan nhan dang nhap bang chinh ID do de chiem phien sau khi

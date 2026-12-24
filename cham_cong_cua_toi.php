@@ -70,9 +70,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Ra ca cho dong dang mo gan nhat (hom nay, hoac hom qua neu ca qua dem).
         $open = $pdo->prepare(
             'SELECT id FROM attendance WHERE tenant_id = ? AND user_id = ? AND time_in IS NOT NULL AND time_out IS NULL
-             AND work_date >= DATE_SUB(?, INTERVAL 1 DAY) ORDER BY work_date DESC LIMIT 1'
+             AND work_date >= DATE_SUB(?, INTERVAL 1 DAY) AND TIMESTAMP(work_date, time_in) >= ? ORDER BY work_date DESC LIMIT 1'
         );
-        $open->execute([$tenantId, $userId, $today]);
+        // Chi cho ra ca khi ca dang mo bat dau chua qua 16 gio: quen ra ca hom qua roi sang hom sau bam "Ra ca"
+        // truoc khi "Vao ca" se bi tinh ~23 gio cong. Ca qua dem hop le (vd 22:00 -> 06:00) van ra ca binh thuong.
+        $open->execute([$tenantId, $userId, $today, date('Y-m-d H:i:s', time() - 16 * 3600)]);
         $id = $open->fetchColumn();
         if ($id) {
             $pdo->prepare("UPDATE attendance SET time_out = ?, note = CASE WHEN ? = '' THEN note ELSE CONCAT_WS(' | ', note, ?) END WHERE id = ? AND user_id = ? AND time_out IS NULL")

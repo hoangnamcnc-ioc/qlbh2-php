@@ -17,12 +17,22 @@ if (!$ownVariant->fetch()) {
     redirect('product_form.php?id=' . $productId);
 }
 
-$stmt = $pdo->prepare('SELECT id FROM order_items WHERE variant_id = ? LIMIT 1');
-$stmt->execute([$variantId]);
-if (!$stmt->fetch()) {
-    // Chỉ cho xóa nếu biến thể chưa từng được bán (tránh mất dữ liệu lịch sử đơn hàng)
-    $pdo->prepare('DELETE FROM product_variants WHERE id = ?')->execute([$variantId]);
-} else {
+// Chi xoa han khi chua tung ban, chua tung nhap va khong con ton - neu khong se mat ton kho / lich su nhap hang.
+$stmt = $pdo->prepare(
+    'SELECT EXISTS(SELECT 1 FROM order_items WHERE variant_id = ?)
+         OR EXISTS(SELECT 1 FROM stock_receipt_items WHERE variant_id = ?)
+         OR EXISTS(SELECT 1 FROM inventory WHERE variant_id = ? AND quantity <> 0)'
+);
+$stmt->execute([$variantId, $variantId, $variantId]);
+$coLichSu = (bool) (int) $stmt->fetchColumn();
+if (!$coLichSu) {
+    try {
+        $pdo->prepare('DELETE FROM product_variants WHERE id = ?')->execute([$variantId]);
+    } catch (PDOException $ex) {
+        $coLichSu = true; // con phieu kiem kho / chuyen kho / dieu chinh gia... tham chieu toi
+    }
+}
+if ($coLichSu) {
     $pdo->prepare('UPDATE product_variants SET is_active = 0 WHERE id = ?')->execute([$variantId]);
 }
 

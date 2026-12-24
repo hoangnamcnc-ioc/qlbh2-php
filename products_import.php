@@ -41,23 +41,6 @@ const PRODUCT_IMPORT_SPEC = [
         'labels' => ['Đang kinh doanh', 'Trạng thái', 'Hoạt động', 'active']],
 ];
 
-/** Doc so tu file Excel cua cac phan mem khac: chap nhan 1.200.000 / 1,200,000 / 1200000 / 12,5 / 12.5. */
-function parseSoNhap(string $v): float
-{
-    $v = trim(str_replace([' ', "\xC2\xA0"], '', $v));
-    if ($v === '') {
-        return 0.0;
-    }
-    if (preg_match('/^-?\d{1,3}(\.\d{3})+(,\d+)?$/', $v)) {
-        $v = str_replace(',', '.', str_replace('.', '', $v));
-    } elseif (preg_match('/^-?\d{1,3}(,\d{3})+(\.\d+)?$/', $v)) {
-        $v = str_replace(',', '', $v);
-    } elseif (substr_count($v, ',') === 1 && strpos($v, '.') === false) {
-        $v = str_replace(',', '.', $v);
-    }
-    return is_numeric($v) ? (float) $v : 0.0;
-}
-
 /** Tim hoac tao nhom hang / thuong hieu theo ten (khong phan biet hoa thuong), co bo nho dem trong 1 lan nhap. */
 function timHoacTaoDanhMuc(PDO $pdo, string $table, int $tenantId, string $name, ?int $parentId = null): int
 {
@@ -140,8 +123,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 if ($existing) {
-                    $pdo->prepare('UPDATE products SET barcode=?, name=?, unit=?, cost_price=?, sell_price=?, category_id = COALESCE(?, category_id), brand_id = COALESCE(?, brand_id), is_active = ? WHERE id=? AND tenant_id = ?')
-                        ->execute([$barcode, $name, $unit, $costPrice, $sellPrice, $categoryId, $brandId, $isActive, $existing['id'], $tenantId]);
+                    // Cot khong co trong file hoac o de trong: GIU gia tri dang co (truoc day bi ghi de thanh 0/rong).
+                    $coGia = static fn(string $k): bool => trim((string) ($row[$k] ?? '')) !== '';
+                    $pdo->prepare('UPDATE products SET barcode = COALESCE(?, barcode), name=?, unit = COALESCE(?, unit), cost_price = COALESCE(?, cost_price), sell_price = COALESCE(?, sell_price), category_id = COALESCE(?, category_id), brand_id = COALESCE(?, brand_id), is_active = COALESCE(?, is_active) WHERE id=? AND tenant_id = ?')
+                        ->execute([$barcode, $name, $unit, $coGia('cost_price') ? $costPrice : null, $coGia('sell_price') ? $sellPrice : null, $categoryId, $brandId, $coGia('active') ? $isActive : null, $existing['id'], $tenantId]);
                     $productIdImp = (int) $existing['id'];
                     $updated++;
                 } else {

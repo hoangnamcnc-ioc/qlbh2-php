@@ -149,7 +149,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 if ($po) {
-                    $pdo->prepare("UPDATE purchase_orders SET status = 'RECEIVED' WHERE id = ? AND status = 'PENDING'")->execute([(int) $po['id']]);
+                    $markPo = $pdo->prepare("UPDATE purchase_orders SET status = 'RECEIVED' WHERE id = ? AND status = 'PENDING'");
+                    $markPo->execute([(int) $po['id']]);
+                    if ($markPo->rowCount() === 0) {
+                        throw new RuntimeException('Đơn đặt hàng vừa được người khác nhập kho');
+                    }
                 }
 
                 $pdo->commit();

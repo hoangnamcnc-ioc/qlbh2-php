@@ -13,12 +13,20 @@ $amount = postFloat('amount');
 $receipt = layPhieuNhapCuaToi($receiptId);
 
 if ($receipt && $receipt['supplier_id'] && $amount > 0) {
-    $remaining = (float) $receipt['total_amount'] - (float) $receipt['paid_amount'];
-    $amount = min($amount, $remaining);
-
     if ($amount > 0) {
         $pdo->beginTransaction();
         try {
+            // Khoa phieu nhap va tinh lai so con no TRONG giao dich: 2 nguoi (2 may) cung bam khong con cung thay
+            // "con no 1.000.000" roi cung chi 1.000.000 (so quy chi 2 lan, no NCC tru 2 lan).
+            $lockRc = $pdo->prepare('SELECT total_amount, paid_amount FROM stock_receipts WHERE id = ? FOR UPDATE');
+            $lockRc->execute([$receiptId]);
+            $rc = $lockRc->fetch();
+            $remaining = $rc ? (float) $rc['total_amount'] - (float) $rc['paid_amount'] : 0.0;
+            $amount = min($amount, $remaining);
+            if ($amount <= 0) {
+                $pdo->rollBack();
+                redirect('stock_receipt_view.php?id=' . $receiptId);
+            }
             $pdo->prepare('UPDATE stock_receipts SET paid_amount = paid_amount + ? WHERE id = ?')->execute([$amount, $receiptId]);
             $pdo->prepare('UPDATE suppliers SET debt = GREATEST(0, debt - ?) WHERE id = ?')->execute([$amount, $receipt['supplier_id']]);
             recordCashbookEntry((int) $receipt['branch_id'], 'PAYMENT', $amount, 'Trả nợ NCC phiếu nhập ' . $receipt['code'], 'CASH', $currentUser['id'], null, $receiptId);

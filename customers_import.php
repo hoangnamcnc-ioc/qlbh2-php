@@ -64,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 if ($existing) {
-                    $pdo->prepare('UPDATE customers SET name=?, address=?, group_id = COALESCE(?, group_id) WHERE id=? AND tenant_id = ?')
+                    $pdo->prepare('UPDATE customers SET name=?, address = COALESCE(?, address), group_id = COALESCE(?, group_id) WHERE id=? AND tenant_id = ?')
                         ->execute([$name, $address, $groupId, $existing['id'], $tenantId]);
                     $updated++;
                 } else {

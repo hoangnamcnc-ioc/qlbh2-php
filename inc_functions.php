@@ -1451,7 +1451,7 @@ function chamCongVao(PDO $pdo, int $tenantId, int $userId): void
 /** Dong ca tu cham cong ra: dong cham cong gan nhat (hom nay hoac hom qua) con thieu gio ra. */
 function chamCongRa(PDO $pdo, int $tenantId, int $userId): void
 {
-    $pdo->prepare('UPDATE attendance SET time_out = CURTIME() WHERE tenant_id = ? AND user_id = ? AND time_in IS NOT NULL AND time_out IS NULL AND work_date >= DATE_SUB(CURDATE(), INTERVAL 1 DAY) ORDER BY work_date DESC LIMIT 1')->execute([$tenantId, $userId]);
+    $pdo->prepare('UPDATE attendance SET time_out = CURTIME() WHERE tenant_id = ? AND user_id = ? AND time_in IS NOT NULL AND time_out IS NULL AND work_date >= DATE_SUB(CURDATE(), INTERVAL 1 DAY) AND TIMESTAMP(work_date, time_in) >= DATE_SUB(NOW(), INTERVAL 16 HOUR) ORDER BY work_date DESC LIMIT 1')->execute([$tenantId, $userId]);
 }
 
 /**
