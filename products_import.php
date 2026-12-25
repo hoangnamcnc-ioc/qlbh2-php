@@ -96,9 +96,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $updated = 0;
             $skipped = 0;
             $stockSet = 0;
+            $trungVach = [];
 
+            // Ghi tat ca hoac khong ghi gi: truoc day 1 dong loi lam dung giua chung, file da ghi mot nua.
+            $pdo->beginTransaction();
+            try {
             foreach ($rows as $row) {
-                $name = trim((string) ($row['name'] ?? ''));
+                $name = mb_substr(trim((string) ($row['name'] ?? '')), 0, 255);
                 if ($name === '') { $skipped++; continue; }
 
                 $sku = trim((string) ($row['sku'] ?? ''));
@@ -120,6 +124,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $check = $pdo->prepare('SELECT id FROM products WHERE sku = ? AND tenant_id = ?');
                     $check->execute([$sku, $tenantId]);
                     $existing = $check->fetch();
+                }
+                // Ma vach la duy nhat trong cua hang. Dong khong co ma hang ma trung ma vach: chinh la mat hang do, cap nhat.
+                // Dong co ma hang khac: van nhap nhung bo trong ma vach va bao lai cho nguoi dung.
+                if ($barcode !== null) {
+                    $check = $pdo->prepare('SELECT id FROM products WHERE barcode = ? AND tenant_id = ?');
+                    $check->execute([$barcode, $tenantId]);
+                    $chuVach = $check->fetch();
+                    if ($chuVach && !$existing && $sku === '') {
+                        $existing = $chuVach;
+                    } elseif ($chuVach && (!$existing || (int) $existing['id'] !== (int) $chuVach['id'])) {
+                        $trungVach[] = $barcode;
+                        $barcode = null;
+                    }
                 }
 
                 if ($existing) {
@@ -157,11 +174,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
+            $pdo->commit();
+            } catch (Throwable $ex) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                error_log('products_import: ' . $ex->getMessage());
+                $error = 'Không nhập được file, chưa có sản phẩm nào được ghi. Vui lòng kiểm tra lại dữ liệu rồi thử lại.';
+            }
+
             unset($_SESSION['import_preview_products']);
+            if ($error === null) {
             $result = "Đã thêm mới $created, cập nhật $updated"
                 . ($stockSet ? ", ghi tồn kho đầu kỳ cho $stockSet mặt hàng" : '')
-                . ($skipped ? ", bỏ qua $skipped dòng thiếu tên sản phẩm" : '') . '.';
+                . ($skipped ? ", bỏ qua $skipped dòng thiếu tên sản phẩm" : '') . '.'
+                . ($trungVach ? ' Có ' . count($trungVach) . ' mặt hàng trùng mã vạch với hàng khác nên để trống mã vạch: '
+                    . e(implode(', ', array_slice($trungVach, 0, 10))) . (count($trungVach) > 10 ? '…' : '') . '.' : '');
             logActivity('IMPORT_PRODUCTS', "created=$created updated=$updated skipped=$skipped");
+            }
         }
     } elseif (empty($_FILES['file']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
         $error = 'Vui lòng chọn file để tải lên';

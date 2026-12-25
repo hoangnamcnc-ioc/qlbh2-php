@@ -49,6 +49,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $pdo->beginTransaction();
     $cancelMsg = '';
     try {
+        // Khoa dong don va doc lai van don: 2 nguoi cung bam tao khong sinh 2 van don cho 1 don.
+        $pdo->prepare('SELECT id FROM orders WHERE id = ? FOR UPDATE')->execute([$orderId]);
+        $lai = $pdo->prepare('SELECT * FROM shipments WHERE order_id = ? ORDER BY id LIMIT 1 FOR UPDATE');
+        $lai->execute([$orderId]);
+        $shipment = $lai->fetch();
         if ($shipment) {
             $pdo->prepare('UPDATE shipments SET tracking_code=?, carrier_name=?, status=?, shipping_fee=?, cod_amount=?, note=?, recipient_name=?, recipient_phone=?, fee_payer=? WHERE id=?')
                 ->execute([$trackingCode, $carrierName, $status, $shippingFee, $codAmount, $note, $recipientName, $recipientPhone, $feePayer, $shipment['id']]);

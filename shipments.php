@@ -11,7 +11,7 @@ $filter = $_GET['filter'] ?? 'all';
 $pdo = db();
 $tenantId = currentTenantId();
 
-$sql = 'SELECT s.*, o.code AS order_code, c.name AS customer_name
+$sql = 'SELECT s.*, o.code AS order_code, o.status AS order_status, c.name AS customer_name
         FROM shipments s
         JOIN orders o ON o.id = s.order_id
         JOIN branches b ON b.id = o.branch_id
@@ -19,7 +19,8 @@ $sql = 'SELECT s.*, o.code AS order_code, c.name AS customer_name
 $where = ['b.tenant_id = ?'];
 $params = [$tenantId];
 if ($filter === 'unreconciled') {
-    $where[] = 's.cod_amount > 0 AND s.reconciled_at IS NULL';
+    // Hang da hoan ve hoac don da huy thi hang van chuyen khong thu tien khach: khong con COD de cho.
+    $where[] = "s.cod_amount > 0 AND s.reconciled_at IS NULL AND s.status <> 'RETURNED' AND o.status <> 'CANCELLED'";
 } elseif ($filter === 'reconciled') {
     $where[] = 's.reconciled_at IS NOT NULL';
 }
@@ -43,8 +44,8 @@ if (!hasRole('ADMIN', 'MANAGER')) {
     $branchScopeParams[] = effectiveBranchId($currentUser);
 }
 $totalUnreconciledStmt = $pdo->prepare(
-    'SELECT COALESCE(SUM(s.cod_amount),0) AS s FROM shipments s JOIN orders o ON o.id = s.order_id JOIN branches b ON b.id = o.branch_id
-     WHERE s.cod_amount > 0 AND s.reconciled_at IS NULL AND b.tenant_id = ?' . $branchScopeSql
+    "SELECT COALESCE(SUM(s.cod_amount),0) AS s FROM shipments s JOIN orders o ON o.id = s.order_id JOIN branches b ON b.id = o.branch_id
+     WHERE s.cod_amount > 0 AND s.reconciled_at IS NULL AND s.status <> 'RETURNED' AND o.status <> 'CANCELLED' AND b.tenant_id = ?" . $branchScopeSql
 );
 $totalUnreconciledStmt->execute($branchScopeParams);
 $totalUnreconciled = $totalUnreconciledStmt->fetch()['s'];
@@ -52,7 +53,7 @@ $totalUnreconciled = $totalUnreconciledStmt->fetch()['s'];
 $totalNetUnreconciledStmt = $pdo->prepare(
     "SELECT COALESCE(SUM(CASE WHEN s.fee_payer = 'CUSTOMER' THEN s.cod_amount - s.shipping_fee ELSE s.cod_amount END),0) AS s
      FROM shipments s JOIN orders o ON o.id = s.order_id JOIN branches b ON b.id = o.branch_id
-     WHERE s.cod_amount > 0 AND s.reconciled_at IS NULL AND b.tenant_id = ?" . $branchScopeSql
+     WHERE s.cod_amount > 0 AND s.reconciled_at IS NULL AND s.status <> 'RETURNED' AND o.status <> 'CANCELLED' AND b.tenant_id = ?" . $branchScopeSql
 );
 $totalNetUnreconciledStmt->execute($branchScopeParams);
 $totalNetUnreconciled = $totalNetUnreconciledStmt->fetch()['s'];
@@ -133,6 +134,8 @@ $byStatus = array_column($byStatusStmt->fetchAll(), 'n', 'status');
               <span class="muted">—</span>
             <?php elseif ($s['reconciled_at']): ?>
               <span class="badge badge-green">Đã đối soát</span>
+            <?php elseif ($s['status'] === 'RETURNED' || $s['order_status'] === 'CANCELLED'): ?>
+              <span class="muted" style="font-size:12px;">Không thu (hàng hoàn, đơn hủy)</span>
             <?php else: ?>
               <form method="post" action="shipment_reconcile.php" style="display:inline;">
                 <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">

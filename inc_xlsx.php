@@ -139,6 +139,10 @@ function readXlsxRows(string $filePath): array
                 $value = (string) $cellEl->is->t;
             } else {
                 $value = (string) $cellEl->v;
+                // Ma vach / so dien thoai o kieu SO co khi duoc luu dang khoa hoc (8.93456E+12): doi ve so day du.
+                if (($type === '' || $type === 'n') && preg_match('/^\d(?:\.\d+)?E\+?(\d{1,2})$/i', $value, $mE) && (int) $mE[1] <= 15) {
+                    $value = rtrim(rtrim(number_format((float) $value, 4, '.', ''), '0'), '.');
+                }
                 // O SO that su luon dung dau cham thap phan: 1.125 phai la 1,125 chu khong phai 1.125 (nghin).
                 // Them so 0 cuoi de parseSoNhap() khong nham 3 chu so le voi dau phan cach nghin.
                 if (($type === '' || $type === 'n') && preg_match('/^-?\d+\.\d{3}$/', $value)) {

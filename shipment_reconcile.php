@@ -33,7 +33,8 @@ try {
         $orderId = (int) $ship['oid'];
         $orderActive = in_array($ship['order_status'], ['APPROVED', 'PACKED', 'SHIPPED', 'COMPLETED'], true);
 
-        if ($cod > 0 && $orderActive) {
+        // Hang da hoan ve: hang van chuyen khong thu tien khach, khong ghi thu.
+        if ($cod > 0 && $orderActive && $ship['status'] !== 'RETURNED') {
             // Chi ghi nhan phan con thieu cua don (khong thu qua so con no thuc te cua don).
             $remaining = max(0.0, (float) $ship['total_amount'] - (float) $ship['paid_amount']);
             $collected = max(0.0, min($cod, $remaining));

@@ -37,13 +37,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $updated = 0;
             $skipped = 0;
 
+            $pdo->beginTransaction();
+            try {
             foreach ($rows as $row) {
-                $name = trim((string) ($row['name'] ?? ''));
+                $name = mb_substr(trim((string) ($row['name'] ?? '')), 0, 255);
                 if ($name === '') { $skipped++; continue; }
 
-                $phone = trim((string) ($row['phone'] ?? '')) ?: null;
-                $address = trim((string) ($row['address'] ?? '')) ?: null;
-                $code = trim((string) ($row['code'] ?? ''));
+                $phoneRaw = trim((string) ($row['phone'] ?? ''));
+                $phone = chuanSdtTuFile($phoneRaw);
+                $address = mb_substr(trim((string) ($row['address'] ?? '')), 0, 255) ?: null;
+                $code = mb_substr(trim((string) ($row['code'] ?? '')), 0, 50);
                 $groupName = trim((string) ($row['group'] ?? ''));
                 $groupId = null;
                 if ($groupName !== '') {
@@ -58,9 +61,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $existing = null;
                 if ($phone) {
-                    $check = $pdo->prepare('SELECT id FROM customers WHERE phone = ? AND tenant_id = ?');
-                    $check->execute([$phone, $tenantId]);
+                    $check = $pdo->prepare('SELECT id FROM customers WHERE phone IN (?, ?) AND tenant_id = ? LIMIT 1');
+                    $check->execute([$phone, $phoneRaw, $tenantId]);
                     $existing = $check->fetch();
+                }
+                // Khong trung so dien thoai nhung trung MA khach: cung la khach do (file xuat ra sua roi nhap lai).
+                // Neu 2 ben co so dien thoai khac nhau thi la khach khac: tao moi voi ma tu sinh.
+                if (!$existing && $code !== '') {
+                    $check = $pdo->prepare('SELECT id, phone FROM customers WHERE code = ? AND tenant_id = ?');
+                    $check->execute([$code, $tenantId]);
+                    if ($trungMa = $check->fetch()) {
+                        if ($phone === null || (string) $trungMa['phone'] === '') {
+                            $existing = $trungMa;
+                            if ($phone !== null) {
+                                $pdo->prepare('UPDATE customers SET phone = ? WHERE id = ? AND tenant_id = ?')->execute([$phone, $trungMa['id'], $tenantId]);
+                            }
+                        } else {
+                            $code = '';
+                        }
+                    }
                 }
 
                 if ($existing) {
@@ -74,11 +93,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $created++;
                 }
             }
+            $pdo->commit();
+            } catch (Throwable $ex) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                error_log('customers_import: ' . $ex->getMessage());
+                $error = 'Không nhập được file, chưa có khách hàng nào được ghi. Vui lòng kiểm tra lại dữ liệu rồi thử lại.';
+            }
 
             unset($_SESSION['import_preview_customers']);
+            if ($error === null) {
             $result = "Đã thêm mới $created, cập nhật $updated"
                 . ($skipped ? ", bỏ qua $skipped dòng thiếu tên khách hàng" : '') . '.';
             logActivity('IMPORT_CUSTOMERS', "created=$created updated=$updated skipped=$skipped");
+            }
         }
     } elseif (empty($_FILES['file']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
         $error = 'Vui lòng chọn file để tải lên';

@@ -61,6 +61,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'chi_tiet_bo_qua' => [],
             ];
 
+            // Ghi tat ca hoac khong ghi gi: truoc day 1 dong loi (vd trung ma vach) lam du lieu vao mot nua.
+            $pdo->beginTransaction();
+            try {
             // Danh muc: bo qua neu ten da ton tai trong tenant (khong phan biet hoa/thuong).
             $catMap = []; // ten (lowercase) -> id, dung de gan danh_muc_id cho san pham ben duoi
             $existingCats = $pdo->prepare('SELECT id, name FROM categories WHERE tenant_id = ?');
@@ -128,7 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $phoneSet = array_flip(array_column($existingPhones->fetchAll(), 'phone'));
             foreach ((array) ($data['khach_hang'] ?? []) as $kh) {
                 $ten = trim((string) ($kh['ten'] ?? ''));
-                $sdt = trim((string) ($kh['sdt'] ?? '')) ?: null;
+                $sdt = chuanSdtTuFile((string) ($kh['sdt'] ?? ''));
                 if ($ten === '') continue;
                 if ($sdt !== null && isset($phoneSet[$sdt])) {
                     $result['khach_hang']['bo_qua']++;
@@ -148,13 +151,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // cua QLBH-SOFT (vd "SP035") co the trung tinh co voi SKU tu sinh cua cua hang tren
             // cloud, va trung TEN thuong co nghia la cung 1 mat hang da duoc tao truoc do roi
             // (vd chay nhap file 2 lan).
-            $existingSkus = $pdo->prepare('SELECT sku, name FROM products WHERE tenant_id = ?');
+            $existingSkus = $pdo->prepare('SELECT sku, name, barcode FROM products WHERE tenant_id = ?');
             $existingSkus->execute([$tenantId]);
             $skuSet = [];
             $nameSet = [];
+            $vachSet = [];
             foreach ($existingSkus->fetchAll() as $p) {
                 $skuSet[$p['sku']] = true;
                 $nameSet[mb_strtolower($p['name'])] = true;
+                if ((string) $p['barcode'] !== '') $vachSet[$p['barcode']] = true;
             }
             foreach ((array) ($data['san_pham'] ?? []) as $sp) {
                 $ten = trim((string) ($sp['ten'] ?? ''));
@@ -165,6 +170,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $result['chi_tiet_bo_qua'][] = "Hàng hóa trùng: $ten ($skuGoc)";
                     continue;
                 }
+                $maVach = trim((string) ($sp['ma_vach'] ?? '')) ?: null;
+                if ($maVach !== null && isset($vachSet[$maVach])) {
+                    $result['chi_tiet_bo_qua'][] = "Mã vạch $maVach đã dùng cho hàng khác, để trống mã vạch của: $ten";
+                    $maVach = null;
+                }
+                if ($maVach !== null) $vachSet[$maVach] = true;
                 $catId = isset($sp['danh_muc']) ? ($catMap[mb_strtolower(trim((string) $sp['danh_muc']))] ?? null) : null;
                 $packUnit = trim((string) ($sp['don_vi_lon'] ?? '')) ?: null;
                 $packSize = $packUnit ? max(1.0, (float) ($sp['he_so_quy_doi'] ?? 1)) : 1.0;
@@ -172,7 +183,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare(
                     'INSERT INTO products (sku, barcode, name, unit, pack_unit, pack_size, cost_price, sell_price, category_id, tenant_id) VALUES (?,?,?,?,?,?,?,?,?,?)'
                 )->execute([
-                    $skuGoc, $sp['ma_vach'] ?? null, $ten, $sp['don_vi_tinh'] ?? null,
+                    $skuGoc, $maVach, $ten, $sp['don_vi_tinh'] ?? null,
                     $packUnit, $packSize, (float) ($sp['gia_von'] ?? 0), (float) ($sp['gia_ban'] ?? 0),
                     $catId, $tenantId,
                 ]);
@@ -191,6 +202,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'danh_muc' => $result['danh_muc'], 'nha_cung_cap' => $result['nha_cung_cap'],
                 'khach_hang' => $result['khach_hang'], 'san_pham' => $result['san_pham'],
             ], JSON_UNESCAPED_UNICODE));
+            $pdo->commit();
+            } catch (Throwable $ex) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                error_log('import_from_soft: ' . $ex->getMessage());
+                $result = null;
+                $error = 'Không nhập được file, chưa có dữ liệu nào được ghi. Vui lòng kiểm tra lại file rồi thử lại.';
+            }
         }
     }
 }

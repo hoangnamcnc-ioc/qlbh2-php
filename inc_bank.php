@@ -100,7 +100,8 @@ function bankXuLyGiaoDich(PDO $pdo, int $tenantId, array $tx): array
     $provider = substr((string) ($tx['provider'] ?? 'generic'), 0, 30);
     $txId = substr((string) ($tx['id'] ?? ''), 0, 80);
     $amount = round((float) ($tx['amount'] ?? 0), 2);
-    $content = substr((string) ($tx['content'] ?? ''), 0, 500);
+    // Cat theo ky tu (khong cat giua chu co dau): chuoi UTF-8 hong lam ghi loi, dich vu gui lai mai va don khong duoc ghi thu.
+    $content = mb_substr(mb_scrub((string) ($tx['content'] ?? ''), 'UTF-8'), 0, 500);
     if ($txId === '' || $amount <= 0) {
         return ['status' => 'IGNORED', 'duplicate' => false, 'order_code' => null];
     }

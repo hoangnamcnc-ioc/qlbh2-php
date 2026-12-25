@@ -499,7 +499,18 @@ function xoaToanBoDuLieuKinhDoanh(PDO $pdo, int $tenantId): void
     $items = "SELECT id FROM order_items WHERE order_id IN ($orders)";
     $prods = 'SELECT id FROM products WHERE tenant_id = ?';
     $custs = 'SELECT id FROM customers WHERE tenant_id = ?';
+    $con = static fn(string $bang, string $cot, string $cha): array => ["DELETE FROM $bang WHERE $cot IN (SELECT id FROM $cha WHERE tenant_id = ?)", 0, 1];
     $stmts = [ // [sql, so lan lap danh sach chi nhanh, so lan tenant]
+        // Dang tat kiem tra khoa ngoai nen bang con khong tu xoa theo bang cha: phai xoa truoc.
+        ["DELETE FROM order_auto_deductions WHERE order_id IN ($orders)", 1, 0],
+        ["DELETE FROM order_shelf_deductions WHERE order_id IN ($orders)", 1, 0],
+        ["DELETE FROM payment_reminders WHERE order_id IN ($orders)", 1, 0],
+        ["DELETE FROM shift_checklist_results WHERE shift_id IN (SELECT id FROM pos_shifts WHERE branch_id IN ($in))", 1, 0],
+        $con('quote_items', 'quote_id', 'quotes'),
+        $con('production_items', 'production_id', 'productions'),
+        $con('recurring_runs', 'recurring_id', 'recurring_expenses'),
+        ["DELETE FROM customer_addresses WHERE customer_id IN ($custs)", 0, 1],
+        ["DELETE FROM customer_notes WHERE customer_id IN ($custs)", 0, 1],
         ["DELETE FROM order_item_batches WHERE order_item_id IN ($items)", 1, 0],
         ["DELETE FROM warranty_claims WHERE warranty_card_id IN (SELECT id FROM warranty_cards WHERE order_item_id IN ($items))", 1, 0],
         ["DELETE FROM warranty_cards WHERE order_item_id IN ($items)", 1, 0],

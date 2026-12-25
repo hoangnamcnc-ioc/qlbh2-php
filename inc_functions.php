@@ -107,6 +107,22 @@ function generateTenantExportSql(int $tid): string
         'leave_requests' => "tenant_id = $tid",
         'supplier_reviews' => "tenant_id = $tid",
         'activity_logs' => "tenant_id = $tid",
+        // Cac bang chi tiet truoc day bi thieu: bao gia/lenh san xuat khong co dong hang, mat ca ban hang, cham cong...
+        'custom_roles' => "tenant_id = $tid",
+        'attendance' => "tenant_id = $tid",
+        'work_schedules' => "tenant_id = $tid",
+        'pos_shifts' => "branch_id IN ($branchSub)",
+        'shift_checklist_results' => "shift_id IN (SELECT id FROM pos_shifts WHERE branch_id IN ($branchSub))",
+        'quote_items' => "quote_id IN (SELECT id FROM quotes WHERE tenant_id = $tid)",
+        'production_items' => "production_id IN (SELECT id FROM productions WHERE tenant_id = $tid)",
+        'recurring_runs' => "recurring_id IN (SELECT id FROM recurring_expenses WHERE tenant_id = $tid)",
+        'order_item_batches' => "order_item_id IN ($orderItemSub)",
+        'order_auto_deductions' => "order_id IN ($orderSub)",
+        'order_shelf_deductions' => "order_id IN ($orderSub)",
+        'payment_reminders' => "order_id IN ($orderSub)",
+        'bank_transactions' => "tenant_id = $tid",
+        'subscription_payments' => "tenant_id = $tid",
+        'renewal_requests' => "tenant_id = $tid",
     ];
 
     $sql = "-- QLBH-CLOUD - Xuat du lieu tenant #$tid - " . date('c') . "\nSET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n\n";
@@ -117,7 +133,7 @@ function generateTenantExportSql(int $tid): string
         }
         $chunk = 500;
         for ($offset = 0; $offset < $count; $offset += $chunk) {
-            $rows = $pdo->query("SELECT * FROM `$table` WHERE $where LIMIT $chunk OFFSET $offset")->fetchAll(PDO::FETCH_ASSOC);
+            $rows = $pdo->query("SELECT * FROM `$table` WHERE $where ORDER BY 1, 2 LIMIT $chunk OFFSET $offset")->fetchAll(PDO::FETCH_ASSOC);
             if (!$rows) {
                 break;
             }
@@ -186,7 +202,7 @@ function createBackup(): string
         $count = (int) $pdo->query("SELECT COUNT(*) FROM `$table`")->fetchColumn();
         $chunk = 500;
         for ($offset = 0; $offset < $count; $offset += $chunk) {
-            $rows = $pdo->query("SELECT * FROM `$table` LIMIT $chunk OFFSET $offset")->fetchAll(PDO::FETCH_ASSOC);
+            $rows = $pdo->query("SELECT * FROM `$table` ORDER BY 1, 2 LIMIT $chunk OFFSET $offset")->fetchAll(PDO::FETCH_ASSOC);
             if (!$rows) {
                 break;
             }
@@ -1450,6 +1466,18 @@ function luuChecklist(PDO $pdo, int $shiftId, string $kind, array $results): voi
 function chamCongVao(PDO $pdo, int $tenantId, int $userId): void
 {
     $pdo->prepare("INSERT IGNORE INTO attendance (tenant_id, user_id, work_date, time_in, note) VALUES (?,?,CURDATE(),CURTIME(),'Tự chấm công khi mở ca')")->execute([$tenantId, $userId]);
+}
+
+/** So dien thoai doc tu file Excel: o kieu SO bi mat so 0 dau (0901... -> 901...), hoac ghi kieu +84. Dua ve dang 0xxxxxxxxx. */
+function chuanSdtTuFile(string $raw): ?string
+{
+    $raw = trim($raw);
+    if ($raw === '') return null;
+    if (!preg_match('/^[+\d\s.()\-]+$/', $raw)) return mb_substr($raw, 0, 50);
+    $so = preg_replace('/\D/', '', (string) preg_replace('/\.0$/', '', $raw));
+    if (preg_match('/^84([2-9]\d{8,9})$/', $so, $m)) return '0' . $m[1];
+    if (preg_match('/^[2-9]\d{8,9}$/', $so)) return '0' . $so;
+    return $so !== '' ? $so : null;
 }
 
 /** Dong ca tu cham cong ra: dong cham cong gan nhat (hom nay hoac hom qua) con thieu gio ra. */
