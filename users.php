@@ -196,11 +196,11 @@ require_once __DIR__ . '/inc_header.php';
           <td><?= e($u['name']) ?><?php if ((int) $u['id'] === (int) $currentUser['id']): ?> <span class="badge badge-gray">Bạn</span><?php endif; ?></td>
           <td class="muted" style="font-family:monospace;"><?= e($u['email']) ?></td>
           <td>
-            <form method="post" style="display:flex;gap:6px;align-items:center;">
+            <form method="post" style="display:flex;flex-direction:column;gap:6px;align-items:flex-start;">
               <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
               <input type="hidden" name="action" value="update_role">
               <input type="hidden" name="id" value="<?= (int) $u['id'] ?>">
-              <select name="role" class="input" style="max-width:150px;padding:4px 8px;" onchange="this.form.submit()">
+              <select name="role" class="input" style="width:auto;min-width:125px;max-width:170px;padding:4px 8px;" onchange="this.form.submit()">
                 <?php foreach ($roleLabels as $val => $lbl): ?>
                   <option value="<?= e($val) ?>" <?= $u['role'] === $val && !$u['custom_role_id'] ? 'selected' : '' ?>><?= e($lbl) ?></option>
                 <?php endforeach; ?>
@@ -212,7 +212,7 @@ require_once __DIR__ . '/inc_header.php';
                   </optgroup>
                 <?php endif; ?>
               </select>
-              <select name="branch_id" class="input" style="max-width:130px;padding:4px 8px;" onchange="this.form.submit()">
+              <select name="branch_id" class="input" style="width:auto;min-width:125px;max-width:170px;padding:4px 8px;" onchange="this.form.submit()">
                 <option value="">— —</option>
                 <?php foreach ($branches as $b): ?>
                   <option value="<?= (int) $b['id'] ?>" <?= (int) ($u['branch_id'] ?? 0) === (int) $b['id'] ? 'selected' : '' ?>><?= e($b['name']) ?></option>

@@ -229,8 +229,8 @@ require_once __DIR__ . '/inc_header.php';
     </div>
   </div>
 
-  <div style="position:relative;margin-bottom:12px;max-width:640px;display:flex;gap:8px;">
-    <div style="position:relative;flex:1;">
+  <div style="position:relative;margin-bottom:12px;max-width:640px;display:flex;flex-wrap:wrap;gap:8px;">
+    <div style="position:relative;flex:1 1 220px;">
       <input type="text" id="search-input" class="input" placeholder="Tìm sản phẩm theo tên hoặc SKU để thêm vào phiếu nhập...">
       <div id="search-results" style="position:absolute;z-index:10;margin-top:4px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.08);max-height:280px;overflow-y:auto;display:none;"></div>
     </div>

@@ -104,8 +104,10 @@ function soDoCss(): void
   .sdcn-tile .d { font-size:11.5px; color:#64748b; line-height:1.3; }
   .sdcn-arrow { flex:0 0 28px; display:flex; align-items:center; justify-content:center; font-size:26px; color:#0ea5e9; font-weight:800; }
   .sdcn-empty { font-size:12.5px; color:#94a3b8; padding:10px 4px; text-align:center; }
-  @media (max-width: 1100px) {
-    .sdcn-flow { flex-direction:column; }
+  @media (max-width: 1500px) {
+    .sdcn-flow { flex-direction:column; flex-wrap:nowrap; }
+    .sdcn-stage { flex:none; }
+    .sdcn-grid { grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); }
     .sdcn-arrow { flex-basis:auto; transform:rotate(90deg); padding:2px 0; }
   }
   @media (max-width: 520px) { .sdcn-grid { grid-template-columns:1fr 1fr; } }

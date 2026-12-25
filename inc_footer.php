@@ -145,7 +145,7 @@ foreach (($navGroups ?? []) as $qsG => $qsItems) {
     <div id="qs-list" style="max-height:52vh;overflow-y:auto;"></div>
   </div>
 </div>
-<button id="qs-open" type="button" title="Tìm nhanh (Ctrl+K)" style="position:fixed;right:12px;bottom:12px;z-index:50;padding:8px 14px;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#334155;font-size:13px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.12);">🔎 Tìm nhanh <span style="color:#94a3b8;">Ctrl+K</span></button>
+<button id="qs-open" type="button" title="Tìm nhanh (Ctrl+K)" style="position:fixed;right:12px;bottom:12px;z-index:50;padding:8px 14px;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#334155;font-size:13px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.12);">🔎<span class="qs-chu"> Tìm nhanh <span style="color:#94a3b8;">Ctrl+K</span></span></button>
 <script>
 (function () {
   const NAV = <?= json_encode($qsNav, JSON_UNESCAPED_UNICODE) ?>;

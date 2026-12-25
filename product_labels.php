@@ -33,7 +33,7 @@ require_once __DIR__ . '/inc_header.php';
     </table>
   </div>
 
-  <div style="display:flex;gap:10px;align-items:center;">
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
     <label style="font-size:13px;">Số cột mỗi trang:</label>
     <select id="labelCols" class="input" style="width:auto;">
       <option value="2">2</option>

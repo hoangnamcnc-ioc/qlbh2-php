@@ -270,6 +270,10 @@ if ($isManagerUp) {
   .trial-banner-urgent { background: #fef2f2; border-bottom-color: #fecaca; color: #b91c1c; }
   .trial-banner-urgent a { color: #b91c1c; }
   .content { padding: 24px; }
+  /* Dau trang (tieu de + nhom nut): thieu cho thi nhom nut xuong dong, khong ep chu thanh cot doc */
+  .content div[style*="justify-content:space-between"]:has(> h1), .content div[style*="justify-content:space-between"]:has(> div > h1) { flex-wrap: wrap; gap: 10px 12px; }
+  .content div[style*="justify-content:space-between"]:has(> h1) > div, .content div[style*="justify-content:space-between"]:has(> div > h1) > div { flex-wrap: wrap; }
+  .content div:has(> h1) .btn { white-space: nowrap; }
   .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; }
   a.card:hover { border-color: #93c5fd; background: #f8fafc; text-decoration: none; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -319,6 +323,7 @@ if ($isManagerUp) {
     .content form[style*="display:flex"] { flex-wrap: wrap; }
     .content [style*="grid-template-columns:2fr 1fr"], .content [style*="grid-template-columns:1fr 1fr;gap:24px"] { grid-template-columns: 1fr !important; }
     .trial-banner { flex-wrap: wrap; padding: 8px 14px; }
+    #qs-open .qs-chu { display: none; }
   }
 </style>
 </head>
@@ -377,18 +382,18 @@ if ($isManagerUp) {
     <?php if ($trialDaysLeft !== null): ?>
       <div class="trial-banner <?= $trialDaysLeft <= 3 ? 'trial-banner-urgent' : '' ?>">
         <?php if ($trialDaysLeft <= 0): ?>
-          ⏳ Bản dùng thử đã hết hạn hôm nay.
+          <span>⏳ Bản dùng thử đã hết hạn hôm nay.</span>
         <?php elseif ($trialDaysLeft === 1): ?>
-          ⏳ Bản dùng thử QLBH-CLOUD còn <b>1 ngày</b> — sắp hết hạn.
+          <span>⏳ Bản dùng thử QLBH-CLOUD còn <b>1 ngày</b> — sắp hết hạn.</span>
         <?php else: ?>
-          ⏳ Bản dùng thử QLBH-CLOUD còn <b><?= $trialDaysLeft ?> ngày</b>.
+          <span>⏳ Bản dùng thử QLBH-CLOUD còn <b><?= $trialDaysLeft ?> ngày</b>.</span>
         <?php endif; ?>
         <a href="gia_han.php">Yêu cầu gia hạn →</a>
       </div>
     <?php endif; ?>
     <?php if (($currentUser['role'] ?? '') === 'ADMIN' && $currentFile !== 'du_lieu_mau.php' && cuaHangDangDungDuLieuMau((int) $currentUser['tenant_id'])): ?>
       <div class="trial-banner" style="background:#fffbeb;border-bottom-color:#fde68a;color:#92400e;">
-        🧪 Cửa hàng đang dùng <b>dữ liệu mẫu</b> để tham khảo — đơn, khách, kho bạn thấy là dữ liệu giả.
+        <span>🧪 Cửa hàng đang dùng <b>dữ liệu mẫu</b> để tham khảo — đơn, khách, kho bạn thấy là dữ liệu giả.</span>
         <a href="du_lieu_mau.php" style="color:#92400e;">Xóa dữ liệu mẫu, bắt đầu chính thức →</a>
       </div>
     <?php endif; ?>

@@ -33,9 +33,9 @@ $khuyenMai = array_map(static fn(array $r): array => ['min' => (float) $r['min_o
 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;">
   <h1 style="font-size:24px;font-weight:600;margin:0;">Bán hàng tại quầy</h1>
   <?php if ($canSwitchBranch): ?>
-    <form method="post" action="pos_switch_branch.php" style="display:flex;align-items:center;gap:8px;">
+    <form method="post" action="pos_switch_branch.php" style="display:flex;flex-wrap:nowrap;align-items:center;gap:8px;">
       <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
-      <label class="muted" style="font-size:13px;margin:0;">Đang bán tại:</label>
+      <label class="muted" style="font-size:13px;margin:0;white-space:nowrap;">Đang bán tại:</label>
       <select name="branch_id" class="input" style="max-width:200px;" onchange="this.form.submit()">
         <?php foreach ($allBranches as $b): ?>
           <option value="<?= (int) $b['id'] ?>" <?= $branchId === (int) $b['id'] ? 'selected' : '' ?>><?= e($b['name']) ?></option>
@@ -51,8 +51,8 @@ $khuyenMai = array_map(static fn(array $r): array => ['min' => (float) $r['min_o
       $staffStmt->execute([currentTenantId()]);
       $staffList = $staffStmt->fetchAll();
   ?>
-    <div style="display:flex;align-items:center;gap:8px;">
-      <label class="muted" style="font-size:13px;margin:0;" for="sold-by">Nhân viên bán:</label>
+    <div style="display:flex;flex-wrap:nowrap;align-items:center;gap:8px;">
+      <label class="muted" style="font-size:13px;margin:0;white-space:nowrap;" for="sold-by">Nhân viên bán:</label>
       <select id="sold-by" class="input" style="max-width:200px;">
         <?php foreach ($staffList as $st): ?>
           <option value="<?= (int) $st['id'] ?>" <?= (int) $st['id'] === (int) $currentUser['id'] ? 'selected' : '' ?>><?= e($st['name']) ?></option>

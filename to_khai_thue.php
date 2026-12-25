@@ -234,9 +234,9 @@ else echo '<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>' .
 
 <form method="get" class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:12px;">
   <label>Mẫu<br><select name="mau" onchange="this.form.submit()"><?php foreach ($dsMau as $k => $t): ?><option value="<?= e($k) ?>"<?= $k === $mau ? ' selected' : '' ?>><?= e($t) ?></option><?php endforeach; ?></select></label>
-  <label>Năm<br><input type="number" name="nam" value="<?= e((string) $nam) ?>" min="2020" max="2100" style="width:90px;"></label>
+  <label>Năm<br><input class="input" type="number" name="nam" value="<?= e((string) $nam) ?>" min="2020" max="2100" style="width:90px;"></label>
   <?php if (in_array($mau, ['01cnkd', 'giam43'], true)): ?><label>Quý<br><select name="quy"><?php for ($k = 1; $k <= 4; $k++): ?><option value="<?= $k ?>"<?= $k === $quy ? ' selected' : '' ?>>Quý <?= $k ?></option><?php endfor; ?></select></label><?php endif; ?>
-  <?php if ($mau === 'thumua'): ?><label>Từ<br><input type="date" name="tu" value="<?= e($_GET['tu'] ?? "$nam-01-01") ?>"></label><label>Đến<br><input type="date" name="den" value="<?= e($_GET['den'] ?? "$nam-12-31") ?>"></label><?php endif; ?>
+  <?php if ($mau === 'thumua'): ?><label>Từ<br><input class="input" type="date" name="tu" value="<?= e($_GET['tu'] ?? "$nam-01-01") ?>"></label><label>Đến<br><input class="input" type="date" name="den" value="<?= e($_GET['den'] ?? "$nam-12-31") ?>"></label><?php endif; ?>
   <?php if ($mau === 'ddkd'): ?><label>Loại<br><select name="loai"><?php foreach ($loai as $k => $t): ?><option value="<?= e($k) ?>"<?= $k === ($lo ?? '') ? ' selected' : '' ?>><?= e($t) ?></option><?php endforeach; ?></select></label><?php endif; ?>
   <button class="btn" type="submit">Xem</button>
   <?php if ($form): ?><a class="btn" href="<?= e($qs(['export' => 1] + array_filter(['tu' => $_GET['tu'] ?? null, 'den' => $_GET['den'] ?? null, 'loai' => $_GET['loai'] ?? null]))) ?>">Xuất Excel</a>
@@ -247,10 +247,10 @@ else echo '<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>' .
   <summary style="cursor:pointer;font-weight:600;">Thông tin người nộp thuế (in ở đầu tờ khai)</summary>
   <form method="post" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
     <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="info">
-    <label>Mã số thuế<br><input name="tax_code" value="<?= e($nnt['mst']) ?>" maxlength="20"></label>
-    <label>Chủ hộ kinh doanh<br><input name="owner" value="<?= e($nnt['chu']) ?>" maxlength="100"></label>
-    <label style="flex:1;min-width:240px;">Địa chỉ trụ sở<br><input name="address" value="<?= e($nnt['dia_chi']) ?>" maxlength="255" style="width:100%;"></label>
-    <button class="btn" type="submit">Lưu</button>
+    <label>Mã số thuế<br><input class="input" name="tax_code" value="<?= e($nnt['mst']) ?>" maxlength="20"></label>
+    <label>Chủ hộ kinh doanh<br><input class="input" name="owner" value="<?= e($nnt['chu']) ?>" maxlength="100"></label>
+    <label style="flex:1;min-width:240px;">Địa chỉ trụ sở<br><input class="input" name="address" value="<?= e($nnt['dia_chi']) ?>" maxlength="255" style="width:100%;"></label>
+    <button class="btn" type="submit" style="align-self:flex-end;">Lưu</button>
   </form>
 </details>
 <?php endif; ?>
