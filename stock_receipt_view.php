@@ -7,7 +7,7 @@ $pdo = db();
 $id = (int) ($_GET['id'] ?? 0);
 
 $stmt = $pdo->prepare(
-    'SELECT r.*, s.name AS supplier_name, b.name AS branch_name, u.name AS created_by_name
+    'SELECT r.*, ' . sqlConNoPhieuNhap() . ' AS con_no, s.name AS supplier_name, b.name AS branch_name, u.name AS created_by_name
      FROM stock_receipts r
      LEFT JOIN suppliers s ON s.id = r.supplier_id
      JOIN branches b ON b.id = r.branch_id
@@ -52,17 +52,23 @@ require_once __DIR__ . '/inc_header.php';
     <p style="margin:2px 0;">Người tạo: <?= e($receipt['created_by_name']) ?></p>
     <?php if ($receipt['invoice_date']): ?><p style="margin:2px 0;">Ngày hoá đơn: <?= date('d/m/Y', strtotime($receipt['invoice_date'])) ?></p><?php endif; ?>
     <?php if ($receipt['reference_no']): ?><p style="margin:2px 0;">Tham chiếu: <?= e($receipt['reference_no']) ?></p><?php endif; ?>
-    <?php if (!empty($receipt['due_date']) && (float) $receipt['total_amount'] - (float) $receipt['paid_amount'] > 0): ?><p style="margin:2px 0;color:#d97706;">Hạn trả NCC: <b><?= date('d/m/Y', strtotime($receipt['due_date'])) ?></b></p><?php endif; ?>
+    <?php if (!empty($receipt['due_date']) && (float) $receipt['con_no'] > 0): ?><p style="margin:2px 0;color:#d97706;">Hạn trả NCC: <b><?= date('d/m/Y', strtotime($receipt['due_date'])) ?></b></p><?php endif; ?>
     <?php if ($receipt['note']): ?><p style="margin:2px 0;">Ghi chú: <?= e($receipt['note']) ?></p><?php endif; ?>
   </div>
 </div>
 
-<?php $remaining = (float) $receipt['total_amount'] - (float) $receipt['paid_amount']; ?>
+<?php
+$remaining = (float) $receipt['con_no'];
+$hangTra = $pdo->prepare('SELECT COALESCE(SUM(refund_amount),0) FROM supplier_returns WHERE receipt_id = ?');
+$hangTra->execute([$id]);
+$hangTra = (float) $hangTra->fetchColumn();
+?>
 <?php if ($receipt['supplier_id']): ?>
 <div class="card" style="max-width:480px;margin-bottom:24px;">
   <h2 style="font-size:14px;font-weight:600;margin:0 0 12px;">Thanh toán NCC</h2>
   <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px;"><span>Tiền cần trả NCC</span><span><?= money($receipt['total_amount']) ?></span></div>
   <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px;color:#059669;"><span>Đã trả</span><span><?= money($receipt['paid_amount']) ?></span></div>
+  <?php if ($hangTra > 0): ?><div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px;color:#059669;"><span>Hàng đã trả lại NCC</span><span><?= money($hangTra) ?></span></div><?php endif; ?>
   <div style="display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding-top:8px;margin-bottom:12px;font-weight:600;<?= $remaining > 0 ? 'color:#dc2626;' : '' ?>"><span>Còn phải trả</span><span><?= money($remaining) ?></span></div>
   <?php if ($remaining > 0): ?>
     <form method="post" action="stock_receipt_pay.php" style="display:flex;gap:8px;align-items:end;">

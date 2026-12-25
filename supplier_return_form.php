@@ -76,6 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             try {
                 $pdo->beginTransaction();
+                khoaNhaCungCap($pdo, (int) $receiptRow['supplier_id']);
 
                 $refundTotal = 0.0;
                 $lineData = [];
@@ -148,6 +149,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // Giảm công nợ phải trả NCC tương ứng giá trị hàng trả lại
                 $pdo->prepare('UPDATE suppliers SET debt = GREATEST(0, debt - ?) WHERE id = ?')
                     ->execute([$refundTotal, $receiptRow['supplier_id']]);
+                // Phieu da tra du tien roi moi tra hang: phan du bu vao cac phieu con no khac cua cung NCC.
+                truNoVaoPhieuNhap($pdo, (int) $receiptRow['supplier_id']);
 
                 $pdo->commit();
                 logActivity('SUPPLIER_RETURN_CREATE', "code=$code refund=$refundTotal");

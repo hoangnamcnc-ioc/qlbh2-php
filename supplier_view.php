@@ -77,7 +77,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($pay->rowCount() === 0) {
                 throw new RuntimeException('Công nợ vừa thay đổi');
             }
-            recordCashbookEntry($branchId, 'PAYMENT', $amount, 'Trả nợ NCC ' . $supplier['name'], 'CASH', $currentUser['id']);
+            $phieuTru = truNoVaoPhieuNhap($pdo, $id, $amount);
+            recordCashbookEntry($branchId, 'PAYMENT', $amount, mb_substr('Trả nợ NCC ' . $supplier['name'] . ($phieuTru ? ' (phiếu ' . implode(', ', $phieuTru) . ')' : ''), 0, 255), 'CASH', $currentUser['id']);
             $pdo->commit();
             logActivity('SUPPLIER_DEBT_PAY', "supplier_id=$id amount=$amount");
             redirect('supplier_view.php?id=' . $id);
@@ -88,8 +89,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+canDoiPhieuNhapCu($pdo, $tenantId);
 $receipts = $pdo->prepare(
-    'SELECT r.*, u.name AS created_by_name FROM stock_receipts r
+    'SELECT r.*, ' . sqlConNoPhieuNhap() . ' AS con_no, u.name AS created_by_name FROM stock_receipts r
      JOIN users u ON u.id = r.created_by_id
      WHERE r.supplier_id = ? ORDER BY r.created_at DESC LIMIT 50'
 );
@@ -157,6 +159,7 @@ require_once __DIR__ . '/inc_header.php';
 <div class="card" style="margin-bottom:24px;max-width:480px;">
   <h2 style="font-size:14px;font-weight:600;margin:0 0 12px;">Ghi nhận trả nợ nhà cung cấp</h2>
   <?php if ($error): ?><div class="alert alert-error"><?= e($error) ?></div><?php endif; ?>
+  <p class="muted" style="font-size:13px;margin:0 0 10px;">Tiền trả tự trừ vào các phiếu nhập còn nợ, phiếu cũ nhất trước. Muốn trả đúng một phiếu thì mở phiếu đó ở bảng bên dưới.</p>
   <form method="post" style="display:flex;align-items:end;gap:12px;flex-wrap:wrap;">
     <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
     <?php if (hasRole('ADMIN')): ?>
@@ -206,10 +209,10 @@ require_once __DIR__ . '/inc_header.php';
 <h2 style="font-size:18px;font-weight:600;margin:0 0 12px;">Lịch sử nhập hàng</h2>
 <div class="card" style="padding:0;overflow-x:auto;">
   <table>
-    <thead><tr><th>Mã phiếu</th><th>Người tạo</th><th>Ngày</th><th class="text-right">Tổng tiền</th></tr></thead>
+    <thead><tr><th>Mã phiếu</th><th>Người tạo</th><th>Ngày</th><th class="text-right">Tổng tiền</th><th class="text-right">Còn nợ</th></tr></thead>
     <tbody>
       <?php if (!$receipts): ?>
-        <tr><td colspan="4" class="text-center muted" style="padding:24px;">Chưa có phiếu nhập nào.</td></tr>
+        <tr><td colspan="5" class="text-center muted" style="padding:24px;">Chưa có phiếu nhập nào.</td></tr>
       <?php endif; ?>
       <?php foreach ($receipts as $r): ?>
         <tr>
@@ -217,6 +220,7 @@ require_once __DIR__ . '/inc_header.php';
           <td><?= e($r['created_by_name']) ?></td>
           <td class="muted"><?= date('d/m/Y H:i', strtotime($r['created_at'])) ?></td>
           <td class="text-right" style="font-weight:600;"><?= money($r['total_amount']) ?></td>
+          <td class="text-right" style="<?= (float) $r['con_no'] > 0 ? 'color:#dc2626;font-weight:600;' : '' ?>"><?= (float) $r['con_no'] > 0 ? money($r['con_no']) : 'Đã trả đủ' ?></td>
         </tr>
       <?php endforeach; ?>
     </tbody>

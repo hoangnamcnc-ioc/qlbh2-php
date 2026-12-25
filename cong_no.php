@@ -40,7 +40,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                         ->execute([$objId, -$amount, 'Thu nợ trực tiếp', $currentUser['id']]);
                     recordCashbookEntry($branchId, 'RECEIPT', $amount, 'Thu nợ trực tiếp KH ' . $obj['name'], $method, $currentUser['id']);
                 } else {
-                    recordCashbookEntry($branchId, 'PAYMENT', $amount, 'Trả nợ NCC ' . $obj['name'], $method === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'CASH', $currentUser['id']);
+                    $phieuTru = truNoVaoPhieuNhap($pdo, $objId, $amount);
+                    recordCashbookEntry($branchId, 'PAYMENT', $amount, mb_substr('Trả nợ NCC ' . $obj['name'] . ($phieuTru ? ' (phiếu ' . implode(', ', $phieuTru) . ')' : ''), 0, 255), $method === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'CASH', $currentUser['id']);
                     logActivity('SUPPLIER_DEBT_PAY', "supplier_id=$objId amount=$amount");
                 }
                 $pdo->commit();
@@ -75,6 +76,7 @@ $stmt->execute([$tenantId]);
 $phaiTra = $stmt->fetchAll();
 
 // Phieu nhap con no NCC co ghi han tra (xep theo han, qua han len dau)
+canDoiPhieuNhapCu($pdo, $tenantId);
 $phieuCoHan = layPhieuNhapDenHan($pdo, $tenantId, 0, 3650, 200);
 
 $tenCuaHang = getSetting('store_name', '');

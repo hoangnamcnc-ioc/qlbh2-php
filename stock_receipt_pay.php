@@ -18,13 +18,14 @@ if ($receipt && $receipt['supplier_id'] && $amount > 0) {
         try {
             // Khoa phieu nhap va tinh lai so con no TRONG giao dich: 2 nguoi (2 may) cung bam khong con cung thay
             // "con no 1.000.000" roi cung chi 1.000.000 (so quy chi 2 lan, no NCC tru 2 lan).
-            $lockRc = $pdo->prepare('SELECT total_amount, paid_amount FROM stock_receipts WHERE id = ? FOR UPDATE');
+            // Can doi truoc: no da tra truc tiep cho NCC hoac hang da tra lai thi khong chi tien them lan nua.
+            truNoVaoPhieuNhap($pdo, (int) $receipt['supplier_id']);
+            $lockRc = $pdo->prepare('SELECT ' . sqlConNoPhieuNhap() . ' FROM stock_receipts r WHERE r.id = ? FOR UPDATE');
             $lockRc->execute([$receiptId]);
-            $rc = $lockRc->fetch();
-            $remaining = $rc ? (float) $rc['total_amount'] - (float) $rc['paid_amount'] : 0.0;
+            $remaining = (float) $lockRc->fetchColumn();
             $amount = min($amount, $remaining);
             if ($amount <= 0) {
-                $pdo->rollBack();
+                $pdo->commit();
                 redirect('stock_receipt_view.php?id=' . $receiptId);
             }
             $pdo->prepare('UPDATE stock_receipts SET paid_amount = paid_amount + ? WHERE id = ?')->execute([$amount, $receiptId]);

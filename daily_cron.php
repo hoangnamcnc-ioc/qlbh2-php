@@ -79,6 +79,9 @@ if ($loi) {
     echo "Loi (" . count($loi) . "):\n" . implode("\n", $loi) . "\n";
 }
 
+// Tien tra no NCC truoc day chua tru vao phieu nhap: can doi lai (chay lai nhieu lan khong doi ket qua).
+echo 'Can doi phieu nhap: ' . canDoiPhieuNhapCu($pdo) . " nha cung cap.\n";
+
 // Gui lai cac email dang cho trong hang doi (SMTP chap chon truoc do).
 $flushed = mailQueueFlush(20);
 echo "Hang doi email: da xu ly $flushed thu.\n";

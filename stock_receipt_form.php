@@ -99,6 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $pdo->beginTransaction();
             try {
+                if ($supplierId) khoaNhaCungCap($pdo, (int) $supplierId);
                 $subTotal = 0.0;
                 foreach ($lines as [$pid, $vid, $qty, $cost]) {
                     $subTotal += $qty * $cost;

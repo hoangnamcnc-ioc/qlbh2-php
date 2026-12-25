@@ -214,7 +214,7 @@ $returnsByProduct = $stmt->fetchAll();
 
 // --- Nhập hàng trong kỳ ---
 $stmt = $pdo->prepare(
-    "SELECT COUNT(*) AS receipt_count, COALESCE(SUM(r.total_amount),0) AS total_amount, COALESCE(SUM(r.total_amount - r.paid_amount),0) AS total_debt
+    "SELECT COUNT(*) AS receipt_count, COALESCE(SUM(r.total_amount),0) AS total_amount, COALESCE(SUM(" . sqlConNoPhieuNhap() . "),0) AS total_debt
      FROM stock_receipts r JOIN branches b ON b.id = r.branch_id
      WHERE r.created_at BETWEEN ? AND ? AND b.tenant_id = ?"
 );

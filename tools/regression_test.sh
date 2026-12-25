@@ -211,6 +211,10 @@ curl -s -b $CJ -c $CJ -o /dev/null --data-urlencode csrf="$T" -d "receipt_id=$RI
 eq "tra NCC 3 cai: ton kho giam 3" "$((ST0+7))" "$(stock)"
 ST1=$(stock)
 BRR=$(curl -s -b $CJ $A/stock_take_form.php | grep -o 'option value="[0-9]*" selected' | grep -o '[0-9]*' | head -1)
+# Phieu 600.000, da tra 300.000, tra hang 180.000 -> con no 120.000. Tra thang cho NCC 50.000 phai tru vao phieu.
+curl -s -b $CJ -c $CJ -o /dev/null --data-urlencode csrf="$T" -d "amount=50000&branch_id=$BRR" "$A/supplier_view.php?id=$SIDR"
+RVW=$(curl -s -b $CJ "$A/stock_receipt_view.php?id=$RIDR")
+eq "tra thang NCC 50.000: phieu nhap hien da tra 350.000, con phai tra 70.000 (da tru hang tra lai)" "1|1" "$(echo "$RVW" | grep 'Đã trả' | grep -c '350.000')|$(echo "$RVW" | grep 'Còn phải trả' | grep -c '>70.000')"
 curl -s -b $CJ -c $CJ -o /dev/null --data-urlencode csrf="$T" -d "branch_id=$BRR&note=reg&product_id[]=$PID&variant_id[]=&system_qty[]=$ST1&counted_qty[]=$((ST1-2))" $A/stock_take_form.php
 TKR=$(curl -s -b $CJ $A/stock_takes.php | grep -o 'stock_take_view.php?id=[0-9]*' | head -1 | grep -o '[0-9]*$')
 curl -s -b $CJ -c $CJ -o /dev/null --data-urlencode csrf="$T" -d "take_id=$TKR" $A/stock_take_balance.php

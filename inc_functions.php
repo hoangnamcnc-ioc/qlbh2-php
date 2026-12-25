@@ -462,14 +462,77 @@ function layLoCanHan(PDO $pdo, int $tenantId, int $branchId, int $days, int $lim
     return $stmt->fetchAll();
 }
 
+/** Bieu thuc SQL so tien CON NO cua 1 phieu nhap: tong tien - da tra - hang cua phieu do da tra lai NCC. */
+function sqlConNoPhieuNhap(string $r = 'r'): string
+{
+    return "GREATEST(0, $r.total_amount - $r.paid_amount - COALESCE((SELECT SUM(sx.refund_amount) FROM supplier_returns sx WHERE sx.receipt_id = $r.id), 0))";
+}
+
+/** Khoa dong nha cung cap. Moi giao dich dong toi no NCC goi ham nay DAU TIEN de 2 nguoi khong cho khoa lan nhau. */
+function khoaNhaCungCap(PDO $pdo, int $supplierId): ?float
+{
+    $st = $pdo->prepare('SELECT debt FROM suppliers WHERE id = ? FOR UPDATE');
+    $st->execute([$supplierId]);
+    $debt = $st->fetchColumn();
+    return $debt === false ? null : (float) $debt;
+}
+
+/**
+ * Tru tien tra no NCC vao tung phieu nhap, phieu cu nhat truoc. Goi trong giao dich, SAU khi da tru suppliers.debt.
+ * $soTien: tien vua tra truc tiep cho NCC (0 neu chi can can doi lai). Neu tong con no cua cac phieu van lon hon no NCC
+ * (cac lan tra truoc day chua tru vao phieu) thi tru luon phan chenh do. Tra ve ma cac phieu da duoc tru.
+ */
+function truNoVaoPhieuNhap(PDO $pdo, int $supplierId, float $soTien = 0.0): array
+{
+    $debt = khoaNhaCungCap($pdo, $supplierId);
+    if ($debt === null) return [];
+    $st = $pdo->prepare('SELECT r.id, r.code, ' . sqlConNoPhieuNhap() . ' AS con_no FROM stock_receipts r WHERE r.supplier_id = ? ORDER BY r.created_at, r.id FOR UPDATE');
+    $st->execute([$supplierId]);
+    $phieu = $st->fetchAll();
+    $con = round(max($soTien, array_sum(array_map(static fn($p) => (float) $p['con_no'], $phieu)) - $debt), 2);
+    $up = $pdo->prepare('UPDATE stock_receipts SET paid_amount = paid_amount + ? WHERE id = ?');
+    $codes = [];
+    foreach ($phieu as $p) {
+        if ($con <= 0) break;
+        $tru = round(min($con, (float) $p['con_no']), 2);
+        if ($tru <= 0) continue;
+        $up->execute([$tru, $p['id']]);
+        $con = round($con - $tru, 2);
+        $codes[] = $p['code'];
+    }
+    return $codes;
+}
+
+/** Can doi cac phieu nhap con ghi no nhieu hon no NCC thuc te (du lieu tra no truoc day). $tenantId = 0: moi cua hang. */
+function canDoiPhieuNhapCu(PDO $pdo, int $tenantId = 0): int
+{
+    $st = $pdo->prepare(
+        'SELECT s.id FROM suppliers s JOIN stock_receipts r ON r.supplier_id = s.id WHERE (? = 0 OR s.tenant_id = ?)
+         GROUP BY s.id, s.debt HAVING SUM(' . sqlConNoPhieuNhap() . ') > s.debt + 0.01'
+    );
+    $st->execute([$tenantId, $tenantId]);
+    $n = 0;
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $sid) {
+        $pdo->beginTransaction();
+        try {
+            if (truNoVaoPhieuNhap($pdo, (int) $sid)) $n++;
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('canDoiPhieuNhapCu: ' . $e->getMessage());
+        }
+    }
+    return $n;
+}
+
 /** Phieu nhap con no NCC co han tra trong $days ngay toi (hoac da qua han). */
 function layPhieuNhapDenHan(PDO $pdo, int $tenantId, int $branchId, int $days = 7, int $limit = 100): array
 {
-    $sql = "SELECT r.id, r.code, r.due_date, (r.total_amount - r.paid_amount) AS con_no, s.name AS supplier_name, s.id AS supplier_id
+    $sql = "SELECT r.id, r.code, r.due_date, " . sqlConNoPhieuNhap() . " AS con_no, s.name AS supplier_name, s.id AS supplier_id
             FROM stock_receipts r
             JOIN branches br ON br.id = r.branch_id
             LEFT JOIN suppliers s ON s.id = r.supplier_id
-            WHERE br.tenant_id = ? AND r.due_date IS NOT NULL AND r.total_amount - r.paid_amount > 0
+            WHERE br.tenant_id = ? AND r.due_date IS NOT NULL AND " . sqlConNoPhieuNhap() . " > 0
               AND r.due_date <= DATE_ADD(CURDATE(), INTERVAL ? DAY)";
     $params = [$tenantId, $days];
     if ($branchId) {

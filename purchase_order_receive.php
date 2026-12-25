@@ -19,6 +19,7 @@ $items = $items->fetchAll();
 if ($items) {
     $pdo->beginTransaction();
     try {
+        if ($po['supplier_id']) khoaNhaCungCap($pdo, (int) $po['supplier_id']);
         // Khoa dong don dat hang va doc lai trang thai TRONG giao dich: 2 nguoi cung bam "Nhan hang"
         // khong con cung cong kho + cong no nha cung cap hai lan.
         $lockPo = $pdo->prepare('SELECT status FROM purchase_orders WHERE id = ? FOR UPDATE');
