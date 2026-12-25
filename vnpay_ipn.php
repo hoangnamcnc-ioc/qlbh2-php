@@ -23,7 +23,7 @@ if (!vnpayConfigured() || !vnpayVerifySignature($_GET)) {
     ipnRespond('97', 'Invalid signature');
 }
 
-$orderCode = $_GET['vnp_TxnRef'] ?? '';
+$orderCode = vnpayMaDonGoc((string) ($_GET['vnp_TxnRef'] ?? ''));
 $responseCode = $_GET['vnp_ResponseCode'] ?? '';
 $amountFromVnpay = (int) ($_GET['vnp_Amount'] ?? 0);
 
@@ -43,7 +43,7 @@ if ($amountFromVnpay !== ((int) $payment['amount']) * 100) {
     ipnRespond('04', 'Invalid amount');
 }
 
-if ($payment['status'] !== 'PENDING') {
+if ($payment['status'] === 'SUCCESS') {
     // Da xu ly roi - VNPay co the goi IPN nhieu lan, phai tra ve "da xac nhan" chu khong duoc
     // cong don thoi han them lan nua.
     ipnRespond('02', 'Order already confirmed');
@@ -55,7 +55,7 @@ if ($responseCode !== '00') {
 }
 
 $pdo->beginTransaction();
-$mark = $pdo->prepare("UPDATE subscription_payments SET status = 'SUCCESS', vnp_transaction_no = ?, paid_at = NOW() WHERE id = ? AND status = 'PENDING'");
+$mark = $pdo->prepare("UPDATE subscription_payments SET status = 'SUCCESS', vnp_transaction_no = ?, paid_at = NOW() WHERE id = ? AND status <> 'SUCCESS'");
 $mark->execute([$_GET['vnp_TransactionNo'] ?? null, $payment['id']]);
 if ($mark->rowCount() === 0) {
     $pdo->rollBack();

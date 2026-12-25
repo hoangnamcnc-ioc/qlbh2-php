@@ -59,6 +59,21 @@ function vnpayVerifySignature(array $params): bool
     return hash_equals($expectedHash, $receivedHash);
 }
 
+/**
+ * VNPay doi moi lan thanh toan mot vnp_TxnRef khac nhau. Moi lan thu = ma don + 'R' + gio + so ngau nhien, de link thanh toan
+ * van dung lai duoc sau khi khach bam huy / the bi tu choi. Ma don goc chi gom KTS + so va chu A-F nen khong bao gio co 'R'.
+ */
+function vnpayMaLanThu(string $orderCode): string
+{
+    return $orderCode . 'R' . date('His') . random_int(100, 999);
+}
+
+/** Lay lai ma don goc tu vnp_TxnRef (ma cu khong co phan 'R...' thi giu nguyen). */
+function vnpayMaDonGoc(string $txnRef): string
+{
+    return preg_replace('/^(KTS[0-9A-F]+)R\d+$/', '$1', $txnRef);
+}
+
 /** Sinh 1 mã đơn hàng duy nhất cho payments.order_code. */
 function vnpayGenOrderCode(): string
 {

@@ -484,7 +484,8 @@ function darkenColor(string $hex, int $percent = 15): string
 /** Ghi 1 dòng nhật ký hoạt động (Cấu hình > Nhật ký hoạt động). */
 function logActivity(string $action, string $detail = ''): void
 {
-    $user = currentUser();
+    // Trang goi tu ben ngoai (VNPay IPN / return...) khong nap inc_auth.php: khong co nguoi dang nhap, ghi la "He thong".
+    $user = function_exists('currentUser') ? currentUser() : null;
     db()->prepare('INSERT INTO activity_logs (user_id, user_name, action, detail, tenant_id) VALUES (?,?,?,?,?)')
         ->execute([$user['id'] ?? null, $user['name'] ?? 'Hệ thống', $action, $detail, $user['tenant_id'] ?? null]);
 }
@@ -624,12 +625,15 @@ function recordCashbookEntry(
  * gắn với đơn này), chỉ trả về các phương thức còn dương. Dùng để hoàn tiền khi hủy/trả hàng
  * đúng bằng số tiền thật sự đã nhận, không phải số trên giấy tờ.
  */
-function soTienDaThuRongTheoPhuongThuc(PDO $pdo, int $orderId): array
+function soTienDaThuRongTheoPhuongThuc(PDO $pdo, int $orderId, bool $boQuaPhiShip = false): array
 {
+    // $boQuaPhiShip: phi hang van chuyen khau tru tu COD la chi phi cua cua hang, khong phai tien da tra lai khach.
+    // Khi hoan tien tra hang phai tinh theo so khach da tra, neu khong so quy ghi thieu dung phan phi do.
+    $loc = $boQuaPhiShip ? " AND NOT (type = 'PAYMENT' AND reason LIKE 'Phí vận chuyển hãng khấu trừ từ COD%')" : '';
     $stmt = $pdo->prepare(
         "SELECT payment_method AS m,
                 SUM(CASE WHEN type = 'RECEIPT' THEN amount ELSE -amount END) AS net
-         FROM cashbook_entries WHERE order_id = ? GROUP BY payment_method"
+         FROM cashbook_entries WHERE order_id = ?$loc GROUP BY payment_method"
     );
     $stmt->execute([$orderId]);
     $result = [];

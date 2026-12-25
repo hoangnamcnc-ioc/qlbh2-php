@@ -389,7 +389,7 @@ try {
         $loyaltyDiscountPercent = (float) ($custStmt->fetchColumn() ?: 0);
 
         $spendStmt = $pdo->prepare(
-            "SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = ? AND status != 'CANCELLED'"
+            "SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = ? AND status NOT IN ('CANCELLED','DRAFT')"
         );
         $spendStmt->execute([$customerId]);
         $totalSpend = (float) $spendStmt->fetchColumn();

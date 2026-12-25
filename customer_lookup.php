@@ -25,7 +25,7 @@ if (!$customer) {
     exit;
 }
 
-$spendStmt = $pdo->prepare("SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = ? AND status != 'CANCELLED'");
+$spendStmt = $pdo->prepare("SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = ? AND status NOT IN ('CANCELLED','DRAFT')");
 $spendStmt->execute([$customer['id']]);
 $totalSpend = (float) $spendStmt->fetchColumn();
 

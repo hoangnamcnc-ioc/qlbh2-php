@@ -7,8 +7,8 @@ $pdo = db();
 $tenantId = currentTenantId();
 
 $sql = 'SELECT c.*, g.name AS group_name,
-        (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id AND o.status != "CANCELLED") AS order_count,
-        (SELECT COALESCE(SUM(o.total_amount),0) FROM orders o WHERE o.customer_id = c.id AND o.status != "CANCELLED") AS total_spent
+        (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id AND o.status NOT IN ("CANCELLED","DRAFT")) AS order_count,
+        (SELECT COALESCE(SUM(o.total_amount),0) FROM orders o WHERE o.customer_id = c.id AND o.status NOT IN ("CANCELLED","DRAFT")) AS total_spent
         FROM customers c LEFT JOIN customer_groups g ON g.id = c.group_id';
 $where = ['c.tenant_id = ?'];
 $params = [$tenantId];

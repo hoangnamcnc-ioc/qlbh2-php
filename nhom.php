@@ -6,6 +6,7 @@
 require_once __DIR__ . '/inc_auth.php';
 require_once __DIR__ . '/inc_functions.php';
 requireLogin();
+ob_start(); // nhom khong hop le thi chuyen trang duoc (chua gui gi ra trinh duyet)
 require_once __DIR__ . '/inc_header.php';
 require_once __DIR__ . '/inc_so_do.php';
 

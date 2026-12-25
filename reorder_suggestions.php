@@ -10,6 +10,8 @@
  *
  * Combo/dich vu khong co "nhap hang" nen loai khoi danh sach.
  */
+// Che do xuat Excel: gom khung trang vao bo dem roi bo di truoc khi gui file, neu khong file tai ve lan ma HTML.
+if (isset($_GET['export'])) { ob_start(); }
 require_once __DIR__ . '/inc_header.php';
 echo thanhTabNghiepVu('nhap');
 require_once __DIR__ . '/inc_xlsx.php';
@@ -101,6 +103,7 @@ if (isset($_GET['export']) && $suggestions) {
         $rows[] = [$s['sku'], $s['name'], $s['unit'], fmtQty($s['ton']), fmtQty($s['dinh_muc']), fmtQty($s['ban_30_ngay']), fmtQty($s['goi_y'])];
     }
     logActivity('EXPORT_REORDER_SUGGESTIONS', 'branch_id=' . $branchId . ' so_dong=' . count($suggestions));
+    ob_end_clean();
     downloadXlsx($rows, 'de_nghi_nhap_hang.xlsx');
     exit;
 }

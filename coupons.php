@@ -90,7 +90,7 @@ require_once __DIR__ . '/inc_header.php';
           <td class="text-right"><?= (int) $c['used_count'] ?><?= $c['max_uses'] ? '/' . (int) $c['max_uses'] : '' ?></td>
           <td>
             <?php if (!$c['is_active']): ?><span class="badge badge-gray">Đã tắt</span>
-            <?php elseif ($c['end_date'] && strtotime($c['end_date']) < time()): ?><span class="badge badge-red">Hết hạn</span>
+            <?php elseif ($c['end_date'] && strtotime($c['end_date'] . ' 23:59:59') < time()): ?><span class="badge badge-red">Hết hạn</span>
             <?php else: ?><span class="badge badge-green">Đang hiệu lực</span><?php endif; ?>
           </td>
           <td>

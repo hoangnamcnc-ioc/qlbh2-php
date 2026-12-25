@@ -21,7 +21,7 @@ $stmt->execute([$id]);
 $orders = $stmt->fetchAll();
 
 // Tinh tren TOAN BO don (danh sach o tren chi lay 50 don gan nhat) - cung cach tinh hang the voi pos_checkout.php.
-$spentStmt = $pdo->prepare("SELECT COUNT(*), COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = ? AND status != 'CANCELLED'");
+$spentStmt = $pdo->prepare("SELECT COUNT(*), COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = ? AND status NOT IN ('CANCELLED','DRAFT')");
 $spentStmt->execute([$id]);
 [$orderCount, $totalSpent] = $spentStmt->fetch(PDO::FETCH_NUM);
 $totalSpent = (float) $totalSpent;

@@ -9,7 +9,7 @@ require_once __DIR__ . '/inc_vnpay.php';
 
 $params = $_GET;
 $validSignature = vnpayConfigured() && vnpayVerifySignature($params);
-$orderCode = $params['vnp_TxnRef'] ?? '';
+$orderCode = vnpayMaDonGoc((string) ($params['vnp_TxnRef'] ?? ''));
 $responseCode = $params['vnp_ResponseCode'] ?? '';
 
 $pdo = db();
@@ -39,7 +39,7 @@ if (!$validSignature) {
     // Chi dong "PENDING" -> "SUCCESS" duoc 1 lan: neu IPN cua VNPay chay dong thoi voi trang return
     // thi chi 1 ben cong thoi han, ben kia thay rowCount = 0 va bo qua.
     $pdo->beginTransaction();
-    $mark = $pdo->prepare("UPDATE subscription_payments SET status = 'SUCCESS', vnp_transaction_no = ?, paid_at = NOW() WHERE id = ? AND status = 'PENDING'");
+    $mark = $pdo->prepare("UPDATE subscription_payments SET status = 'SUCCESS', vnp_transaction_no = ?, paid_at = NOW() WHERE id = ? AND status <> 'SUCCESS'");
     $mark->execute([$txnNo, $payment['id']]);
     if ($mark->rowCount() === 0) {
         $pdo->rollBack();

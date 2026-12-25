@@ -175,10 +175,14 @@ function maybeSendWeeklyReport(array $tenant): void
     $stmt = $pdo->prepare(
         "SELECT COALESCE(SUM(o.total_amount),0) AS revenue, COUNT(*) AS order_count
          FROM orders o JOIN branches b ON b.id = o.branch_id
-         WHERE b.tenant_id = ? AND o.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) AND o.status != 'CANCELLED'"
+         WHERE b.tenant_id = ? AND o.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) AND o.status NOT IN ('CANCELLED','DRAFT')"
     );
     $stmt->execute([$tenant['id']]);
     $stats = $stmt->fetch();
+    // Tru hang khach tra lai, cung cach tinh doanh thu voi trang Bao cao.
+    $tra = $pdo->prepare("SELECT COALESCE(SUM(r.refund_amount),0) FROM order_returns r JOIN orders o ON o.id = r.order_id JOIN branches b ON b.id = o.branch_id WHERE b.tenant_id = ? AND r.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)");
+    $tra->execute([$tenant['id']]);
+    $stats['revenue'] = (float) $stats['revenue'] - (float) $tra->fetchColumn();
 
     // Khong lam phien chu cua hang neu tuan do khong co hoat dong gi - email rong khong co gia
     // tri, chi nen bao khi co so lieu thuc su de xem.
@@ -219,17 +223,21 @@ function sendDailyReportForTenant(array $tenant): void
         "SELECT COALESCE(SUM(o.total_amount),0) AS revenue, COUNT(*) AS order_count,
                 COALESCE(SUM(o.total_amount - o.paid_amount),0) AS chua_thu
          FROM orders o JOIN branches b ON b.id = o.branch_id
-         WHERE b.tenant_id = ? AND DATE(o.created_at) = CURDATE() AND o.status != 'CANCELLED'"
+         WHERE b.tenant_id = ? AND DATE(o.created_at) = CURDATE() AND o.status NOT IN ('CANCELLED','DRAFT')"
     );
     $stmt->execute([$tenant['id']]);
     $stats = $stmt->fetch();
+    // Tru hang khach tra lai, cung cach tinh doanh thu voi trang Bao cao.
+    $tra = $pdo->prepare("SELECT COALESCE(SUM(r.refund_amount),0) FROM order_returns r JOIN orders o ON o.id = r.order_id JOIN branches b ON b.id = o.branch_id WHERE b.tenant_id = ? AND DATE(r.created_at) = CURDATE()");
+    $tra->execute([$tenant['id']]);
+    $stats['revenue'] = (float) $stats['revenue'] - (float) $tra->fetchColumn();
 
     if ((int) $stats['order_count'] > 0) {
         $topStmt = $pdo->prepare(
             "SELECT p.name, SUM(oi.quantity) AS sl
              FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN branches b ON b.id = o.branch_id
              JOIN products p ON p.id = oi.product_id
-             WHERE b.tenant_id = ? AND DATE(o.created_at) = CURDATE() AND o.status != 'CANCELLED'
+             WHERE b.tenant_id = ? AND DATE(o.created_at) = CURDATE() AND o.status NOT IN ('CANCELLED','DRAFT')
              GROUP BY oi.product_id ORDER BY sl DESC LIMIT 5"
         );
         $topStmt->execute([$tenant['id']]);

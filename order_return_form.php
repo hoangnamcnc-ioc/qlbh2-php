@@ -208,7 +208,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
                     }
                     $cashRefund = $refundTotal - $debtReduce;
-                    foreach (soTienDaThuRongTheoPhuongThuc($pdo, $orderId) as $method => $net) {
+                    foreach (soTienDaThuRongTheoPhuongThuc($pdo, $orderId, true) as $method => $net) {
                         if ($cashRefund <= 0) break;
                         $amountForMethod = min($cashRefund, $net);
                         recordCashbookEntry(
