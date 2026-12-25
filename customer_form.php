@@ -45,9 +45,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $defaultPaymentMethod = in_array($_POST['default_payment_method'] ?? '', ['CASH', 'BANK_TRANSFER', 'CARD', 'QR_CODE'], true)
         ? $_POST['default_payment_method'] : null;
-    $discountPercent = postFloat('discount_percent');
+    $discountPercent = min(100.0, postFloat('discount_percent'));
+    // Han muc chiet khau cua thu ngan ap dung ca o day: neu khong, thu ngan chi can nang chiet khau rieng cua khach
+    // la vuot duoc han muc khi ban. Giu nguyen muc quan ly da dat truoc do.
+    $hanMuc = (float) getSetting('cashier_discount_limit', '0');
+    $mucCu = (float) ($customer['discount_percent'] ?? 0);
+    if (!isManagerTier() && $hanMuc > 0 && $discountPercent > max($hanMuc, $mucCu)) {
+        $error = 'Chiết khấu riêng vượt hạn mức của thu ngân (' . rtrim(rtrim(number_format($hanMuc, 1, '.', ''), '0'), '.') . '%). Vui lòng nhờ Quản lý đặt mức này.';
+    }
 
-    if ($name === '') {
+    if ($error) {
+        // giu nguyen loi han muc o tren
+    } elseif ($name === '') {
         $error = 'Vui lòng nhập tên khách hàng';
     } elseif ($phone) {
         $check = $pdo->prepare('SELECT id FROM customers WHERE phone = ? AND id != ? AND tenant_id = ?');

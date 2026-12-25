@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $lock->execute([$id]);
             $order = $lock->fetch();
             $oldTotal = (float) $order['total_amount'];
-            $newTotal = (float) $order['sub_total'] - $discount + (float) $order['shipping_fee'];
+            $newTotal = tongDonSauKhiSua($order, (float) $order['sub_total'], $discount);
             $paid = (float) $order['paid_amount'];
             if ($newTotal < $paid) {
                 throw new RuntimeException('Chiết khấu mới làm tổng đơn (' . money($newTotal) . ') thấp hơn số tiền đã thu (' . money($paid) . '). Hãy tạo phiếu trả hàng/hoàn tiền thay vì tăng chiết khấu.');
@@ -106,7 +106,7 @@ require_once __DIR__ . '/inc_header.php';
     <div class="field"><label>Ghi chú</label><input class="input" name="note" value="<?= e($order['note'] ?? '') ?>"></div>
     <div class="field">
       <label>Chiết khấu (tổng tiền hàng: <?= money($order['sub_total']) ?>)</label>
-      <input class="input" type="number" min="0" max="<?= (float) $order['sub_total'] ?>" name="discount" value="<?= e((string) $order['discount']) ?>">
+      <input class="input" type="number" min="0" step="any" max="<?= (float) $order['sub_total'] ?>" name="discount" value="<?= e((string) $order['discount']) ?>">
     </div>
     <div class="field"><label>Tags (cách nhau bằng dấu phẩy)</label><input class="input" name="tags" value="<?= e($order['tags'] ?? '') ?>"></div>
     <div class="grid-2">

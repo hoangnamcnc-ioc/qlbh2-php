@@ -29,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Nap san vao form tao don giao hang de xem lai ton kho, gia truoc khi tao (giong "Sao chep don")
         $_SESSION['order_copy'] = [
             'from_code' => $qt['code'], 'customer_phone' => $qt['customer_phone'] ?? '', 'customer_name' => $qt['customer_name'],
-            'address' => $qt['customer_address'] ?? '', 'shipping_fee' => 0, 'note' => 'Theo báo giá ' . $qt['code'],
+            'address' => $qt['customer_address'] ?? '', 'shipping_fee' => 0, 'discount' => (float) $qt['discount'], 'note' => 'Theo báo giá ' . $qt['code'],
             'lines' => array_map(static fn($r) => ['id' => (int) $r['product_id'], 'variantId' => $r['variant_id'] !== null ? (int) $r['variant_id'] : null,
                 'name' => $r['name'], 'qty' => (float) $r['quantity'], 'price' => (float) $r['unit_price']], $items),
         ];

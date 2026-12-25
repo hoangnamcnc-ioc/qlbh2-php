@@ -23,6 +23,19 @@ if ($idemKey !== '' && isset($_SESSION['idem'][$idemKey])) {
 
 $branchId = effectiveBranchId($user);
 $tenantId = currentTenantId();
+// Khoa chong trung con nam trong CHINH MA DON (cot code la duy nhat): don da ghi xong nhung may ban hang khong nhan
+// duoc tra loi, roi dang nhap lai va gui lai thi phien cu khong con nho - tim theo ma don de khong tao don thu hai.
+$codeTuKhoa = strlen($idemKey) >= 16
+    ? 'DH' . str_pad(strtoupper(substr(base_convert(substr(hash('sha256', $tenantId . '|' . $idemKey), 0, 15), 16, 36), 0, 11)), 11, '0', STR_PAD_LEFT)
+    : null;
+if ($codeTuKhoa !== null) {
+    $daCo = db()->prepare('SELECT o.id, o.code, o.total_amount FROM orders o JOIN branches b ON b.id = o.branch_id WHERE o.code = ? AND b.tenant_id = ?');
+    $daCo->execute([$codeTuKhoa, $tenantId]);
+    if ($don = $daCo->fetch()) {
+        echo json_encode(['order_id' => (int) $don['id'], 'code' => $don['code'], 'total' => (float) $don['total_amount']]);
+        exit;
+    }
+}
 if (!$branchId) {
     echo json_encode(['error' => 'Tài khoản chưa được gán chi nhánh, không thể tạo đơn']);
     exit;
@@ -436,7 +449,7 @@ try {
     }
     $initialStatus = $isDraft ? 'DRAFT' : 'COMPLETED';
 
-    $code = 'DH' . strtoupper(base_convert((string) (int) (microtime(true) * 1000000), 10, 36));
+    $code = $codeTuKhoa ?? 'DH' . strtoupper(base_convert((string) (int) (microtime(true) * 1000000), 10, 36));
 
     $pdo->prepare(
         'INSERT INTO orders (code, branch_id, customer_id, sold_by_id, source, source_id, channel_id, status, payment_status, sub_total, discount, coupon_code, promotion_id, shipping_fee, shipping_address, is_delivery, note, tags, total_amount, paid_amount)

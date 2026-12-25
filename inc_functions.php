@@ -1529,3 +1529,21 @@ function noKhachTuNgay(PDO $pdo, int $tenantId): array
     }
     return $out;
 }
+
+/**
+ * Tong tien don khi SUA don (sau chiet khau, gom phi giao). Don duoc lam tron nghin dong luc ban (hoac cua hang dang bat
+ * lam tron) thi van lam tron: neu khong, chi sua ghi chu cung lam tong lech voi so tien khach da tra.
+ */
+function tongDonSauKhiSua(array $donCu, float $subTotal, float $discount): float
+{
+    $phiGiao = (float) $donCu['shipping_fee'];
+    $chenhLamTron = (float) $donCu['total_amount'] - ((float) $donCu['sub_total'] - (float) $donCu['discount'] + $phiGiao);
+    if (abs($subTotal - (float) $donCu['sub_total']) < 0.005 && abs($discount - (float) $donCu['discount']) < 0.005) {
+        return (float) $donCu['total_amount'];
+    }
+    $tienHang = $subTotal - $discount;
+    if (abs($chenhLamTron) > 0.005 || getSetting('round_total', '0') === '1') {
+        $tienHang = round($tienHang / 1000) * 1000;
+    }
+    return $tienHang + $phiGiao;
+}

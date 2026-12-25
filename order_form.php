@@ -125,9 +125,14 @@ unset($_SESSION['order_copy']);
 
 <div class="card" style="max-width:400px;margin-left:auto;margin-bottom:16px;">
   <div class="field"><label for="f-ship">Phí giao hàng</label><input class="input" type="number" min="0" id="f-ship" value="<?= (float) ($copy['shipping_fee'] ?? 0) ?>"></div>
+  <?php if ((float) ($copy['discount'] ?? 0) > 0): ?>
+  <div class="field"><label for="f-discount">Giảm giá theo báo giá</label><input class="input" type="number" min="0" step="any" id="f-discount" value="<?= (float) $copy['discount'] ?>">
+    <div class="muted" style="font-size:12px;margin-top:4px;">Mỗi đơn giảm tối đa 50% tiền hàng.</div></div>
+  <?php endif; ?>
   <div class="field"><label for="f-note">Ghi chú đơn hàng</label><input class="input" id="f-note" placeholder="vd: giao giờ hành chính" value="<?= e($copy['note'] ?? '') ?>"></div>
   <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px;"><span>Tiền hàng</span><span id="sub-total">0</span></div>
   <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:8px;"><span>Phí giao hàng</span><span id="ship-display">0</span></div>
+  <?php if ((float) ($copy['discount'] ?? 0) > 0): ?><div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:8px;"><span>Giảm giá</span><span id="discount-display">0</span></div><?php endif; ?>
   <div style="display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding-top:8px;">
     <span>Tổng tiền</span><b id="grand-total" style="font-size:18px;color:#2563eb;">0</b>
   </div>
@@ -242,12 +247,18 @@ function render() {
   totals();
 }
 
+// Giam gia mang tu bao gia sang (o nay chi co khi tao don tu bao gia co giam gia). May chu gioi han 50% tien hang.
+const discountInput = document.getElementById('f-discount');
+function giamGia(sub) { return discountInput ? Math.min(Math.max(0, parseFloat(discountInput.value) || 0), sub * 0.5) : 0; }
+if (discountInput) discountInput.addEventListener('input', () => totals());
+
 function totals() {
   const sub = lines.reduce((s, l) => s + l.qty * l.price, 0);
   const ship = parseFloat(document.getElementById('f-ship').value) || 0;
   document.getElementById('sub-total').textContent = fmt(sub);
   document.getElementById('ship-display').textContent = fmt(ship);
-  document.getElementById('grand-total').textContent = fmt(sub + ship);
+  document.getElementById('grand-total').textContent = fmt(sub - giamGia(sub) + ship);
+  if (discountInput) document.getElementById('discount-display').textContent = '−' + fmt(giamGia(sub));
 }
 
 // Tu dien phi giao theo bieu phi khai bao o shipping_settings.php: do tu khoa khu vuc trong dia
@@ -326,6 +337,8 @@ submitBtn.addEventListener('click', () => {
       source_id: parseInt(document.getElementById('f-source').value, 10) || 0,
       note: document.getElementById('f-note').value.trim(),
       payment_method: 'CASH',
+      manual_discount_type: 'AMOUNT',
+      manual_discount_value: discountInput ? Math.max(0, parseFloat(discountInput.value) || 0) : 0,
       items: lines.map(l => ({ product_id: l.id, variant_id: l.variantId, quantity: l.qty, unit_price: l.price })),
     }),
   })

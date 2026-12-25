@@ -839,7 +839,23 @@ function warnPrice(c, p) {
 let donDangGui = null;
 const hangCho = [];
 function xongGuiDon() {
+  const don = donDangGui;
   donDangGui = null;
+  if (!hangCho.length) return;
+  // Hang quet trong luc cho thuoc don vua gui (neu bi loi) hoac khach KE TIEP (neu da xong): khong bo vao gio
+  // dang do cua mot khach khac.
+  if (orders[currentOrderIndex] !== don && (cart.length || orders.includes(don))) {
+    const thongBao = document.getElementById('pos-message').innerHTML;
+    saveCurrentOrderState();
+    if (orders.includes(don)) {
+      currentOrderIndex = orders.indexOf(don);
+    } else {
+      orders.push(makeEmptyOrder());
+      currentOrderIndex = orders.length - 1;
+    }
+    loadOrderState(currentOrderIndex);
+    document.getElementById('pos-message').innerHTML = thongBao;
+  }
   hangCho.splice(0).forEach(a => addToCart(...a));
 }
 

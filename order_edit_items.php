@@ -179,7 +179,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $subTotal = (float) $sumRow['s'];
             $discount = min((float) $order['discount'], $subTotal);
-            $newTotal = $subTotal - $discount + (float) $order['shipping_fee'];
+            $newTotal = tongDonSauKhiSua($order, $subTotal, $discount);
             if ($newTotal < $paid) {
                 throw new RuntimeException('Tổng đơn mới (' . money($newTotal) . ') thấp hơn số tiền đã thu (' . money($paid) . '). Hãy hoàn tiền/tạo phiếu trả hàng thay vì giảm đơn.');
             }

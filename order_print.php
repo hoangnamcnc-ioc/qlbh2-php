@@ -112,6 +112,7 @@ $paperWidth = $paperWidthMm === '58mm' ? '260px' : '380px';
     <tr><td>Tổng tiền hàng</td><td class="text-right"><?= money($order['sub_total']) ?></td></tr>
     <tr><td>Chiết khấu</td><td class="text-right"><?= money($order['discount']) ?></td></tr>
     <?php if ($order['shipping_fee'] > 0): ?><tr><td>Phí giao hàng</td><td class="text-right"><?= money($order['shipping_fee']) ?></td></tr><?php endif; ?>
+    <?php $lamTron = (float) $order['total_amount'] - ((float) $order['sub_total'] - (float) $order['discount'] + (float) $order['shipping_fee']); if (abs($lamTron) >= 0.5): ?><tr><td>Làm tròn</td><td class="text-right"><?= money($lamTron) ?></td></tr><?php endif; ?>
     <tr class="total-row"><td>KHÁCH PHẢI TRẢ</td><td class="text-right"><?= money($order['total_amount']) ?></td></tr>
   </table>
   <div class="line"></div>

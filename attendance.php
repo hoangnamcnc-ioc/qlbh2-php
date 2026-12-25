@@ -101,7 +101,8 @@ function tinhGioCong(?string $gioVao, ?string $gioRa): float
     [$hV, $mV] = array_map('intval', explode(':', $gioVao));
     [$hR, $mR] = array_map('intval', explode(':', $gioRa));
     $phut = ($hR * 60 + $mR) - ($hV * 60 + $mV);
-    if ($phut <= 0) $phut += 24 * 60; // ca qua dem
+    if ($phut === 0) return 0; // vao va ra cung phut: khong tinh thanh 24 gio (giong Bang luong)
+    if ($phut < 0) $phut += 24 * 60; // ca qua dem
     return $phut / 60;
 }
 $tongGio = array_sum(array_map(fn($r) => tinhGioCong($r['time_in'], $r['time_out']), $rows));

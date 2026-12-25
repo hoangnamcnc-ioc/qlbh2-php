@@ -17,6 +17,9 @@ $po = $poId ? layDonDatHangCuaToi($poId) : null;
 if ($po && $po['status'] !== 'PENDING') {
     $po = null;
 }
+// Bam Luu khi don da duoc nguoi khac (hoac lan bam truoc) nhap kho: tu choi, khong tao thanh phieu nhap roi
+// vi se cong kho va no nha cung cap lan thu hai.
+$poDaXuLy = $poId && !$po;
 $preLines = [];
 if ($po) {
     $pl = $pdo->prepare(
@@ -87,7 +90,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        if (!$lines) {
+        if ($poDaXuLy) {
+            $error = 'Đơn đặt hàng này đã được nhập kho hoặc đã hủy, không tạo thêm phiếu nhập. Hãy xem lại danh sách phiếu nhập.';
+        } elseif (!$lines) {
             $error = 'Vui lòng thêm ít nhất 1 sản phẩm với số lượng hợp lệ';
         } elseif ($invoiceDate !== null && kyDaKhoa($invoiceDate)) {
             $error = 'Ngày hóa đơn thuộc kỳ đã khóa sổ đến ' . date('d/m/Y', strtotime(ngayKhoaSo())) . ', hãy dùng ngày sau ngày khóa.';

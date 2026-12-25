@@ -167,7 +167,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // trước giảm giá) của đơn - khách đã được giảm giá thì chỉ hoàn đúng số đã trả cho
                 // phần hàng đó, không hoàn theo giá niêm yết.
                 $subTotal = (float) $orderRow['sub_total'];
-                $discountRatio = $subTotal > 0 ? max(0.0, ($subTotal - (float) $orderRow['discount']) / $subTotal) : 1.0;
+                // Lay tien hang THUC THU (gom ca lam tron nghin dong) de khong hoan nhieu/it hon so khach da tra.
+                $tienHangThu = (float) $orderRow['total_amount'] - (float) $orderRow['shipping_fee'];
+                $discountRatio = $subTotal > 0 ? max(0.0, $tienHangThu / $subTotal) : 1.0;
                 $refundTotal = round($refundTotal * $discountRatio);
 
                 // Thu ngan chi duoc tra hang den han muc cau hinh (Cau hinh > Cau hinh ban hang);

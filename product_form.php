@@ -138,7 +138,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (!in_array($plId, array_map('intval', array_column($priceLists, 'id')), true)) {
                         continue;
                     }
-                    $price = $price === '' ? null : (float) $price;
+                    $price = $price === '' ? null : max(0.0, (float) $price);
                     if ($price === null) {
                         $pdo->prepare('DELETE FROM product_prices WHERE product_id = ? AND price_list_id = ? AND variant_id IS NULL')->execute([$id, $plId]);
                     } else {
