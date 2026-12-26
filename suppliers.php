@@ -55,7 +55,7 @@ require_once __DIR__ . '/inc_header.php';
       <div class="field"><label>Mã số thuế *</label><input class="input" name="tax_code" required maxlength="14" placeholder="10 hoặc 13 số"></div>
     </div>
     <div class="grid-2">
-      <div class="field"><label>Số điện thoại</label><input class="input" name="phone"></div>
+      <div class="field"><label>Số điện thoại</label><input class="input" name="phone" inputmode="tel"></div>
       <div class="field"><label>Địa chỉ *</label><input class="input" name="address" required></div>
     </div>
     <div class="field"><label>Nhóm ngành hàng</label>

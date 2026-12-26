@@ -1,4 +1,29 @@
 <?php
+/**
+ * Mở gói form nhiều dòng (inc_form.php gói lại vì PHP chỉ nhận max_input_vars trường, phần dư mất âm thầm).
+ * Trả dữ liệu về đúng dạng $_POST thường: a, a[], a[khoa], a[k1][k2]. Không đi qua parse_str vì hàm này cũng bị giới hạn.
+ */
+function moGoiForm(): void
+{
+    if (!isset($_POST['qlbh_goi']) || !is_string($_POST['qlbh_goi'])) return;
+    $ds = json_decode($_POST['qlbh_goi'], true);
+    $_POST = [];
+    if (!is_array($ds)) return;
+    foreach ($ds as $m) {
+        if (!is_array($m) || count($m) !== 2 || !is_string($m[0] ?? null) || !is_string($m[1] ?? null)) continue;
+        if (!preg_match('/^([^\[\]]+)((?:\[[^\[\]]*\])*)$/', $m[0], $t)) continue;
+        preg_match_all('/\[([^\[\]]*)\]/', $t[2], $k);
+        $o = &$_POST[$t[1]];
+        foreach ($k[1] as $khoa) {
+            if (!is_array($o)) $o = [];
+            if ($khoa === '') { $o[] = null; $o = &$o[array_key_last($o)]; } else { $o = &$o[$khoa]; }
+        }
+        $o = $m[1];
+        unset($o);
+    }
+}
+moGoiForm();
+
 function money($amount): string
 {
     return number_format((float) $amount, 0, ',', '.');

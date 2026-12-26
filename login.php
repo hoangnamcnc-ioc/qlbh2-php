@@ -51,6 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   input { width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 12px; font-size: 14px; margin-bottom: 16px; box-sizing: border-box; }
   button { width: 100%; background: #2563eb; color: #fff; border: none; border-radius: 6px; padding: 10px; font-size: 14px; font-weight: 600; cursor: pointer; }
   .alert-error { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; padding: 10px 14px; border-radius: 6px; font-size: 14px; margin-bottom: 16px; }
+  @media (max-width: 860px) { input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; } }   /* iPhone khong tu phong to khi cham vao o */
 </style>
 </head>
 <body>
@@ -62,10 +63,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <div class="alert-error"><?= e($error) ?></div>
     <?php endif; ?>
     <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
-    <label>Email</label>
-    <input type="email" name="email" required value="<?= e($_POST['email'] ?? '') ?>">
-    <label>Mật khẩu</label>
-    <input type="password" name="password" required>
+    <label for="dn-email">Email</label>
+    <input type="email" id="dn-email" name="email" autocomplete="username" required value="<?= e($_POST['email'] ?? '') ?>">
+    <label for="dn-mk">Mật khẩu</label>
+    <input type="password" id="dn-mk" name="password" autocomplete="current-password" required>
     <button type="submit">Đăng nhập</button>
     <a href="forgot_password.php" style="display:block;text-align:center;margin-top:14px;font-size:13px;color:#64748b;">Quên mật khẩu?</a>
   </form>

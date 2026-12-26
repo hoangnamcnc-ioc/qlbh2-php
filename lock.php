@@ -64,6 +64,7 @@ $storeLogo = getSetting('store_logo', '');
   .alert-error { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; padding: 8px 12px; border-radius: 6px; font-size: 13px; margin-bottom: 14px; }
   .logout-link { display: block; margin-top: 16px; font-size: 12px; color: #94a3b8; text-decoration: none; }
   .logout-link:hover { text-decoration: underline; }
+  @media (max-width: 860px) { input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; } }   /* iPhone khong tu phong to khi cham vao o */
 </style>
 <link rel="icon" type="image/png" sizes="32x32" href="img/logo-32.png">
 </head>

@@ -242,7 +242,7 @@ require_once __DIR__ . '/inc_header.php';
           <td><b><?= e($t['name']) ?></b><?php if ($isOwner): ?> <span class="badge badge-gray">Chủ sở hữu</span><?php endif; ?></td>
           <td class="muted" style="font-family:monospace;font-size:12px;">
             <?= e($t['owner_email'] ?: '—') ?>
-            <?php if ($t['owner_phone']): ?><br><span style="color:#94a3b8;"><?= e($t['owner_phone']) ?></span><?php endif; ?>
+            <?php if ($t['owner_phone']): ?><br><span style="color:#64748b;"><?= e($t['owner_phone']) ?></span><?php endif; ?>
           </td>
           <td class="muted"><?= date('d/m/Y', strtotime($t['created_at'])) ?></td>
           <td>

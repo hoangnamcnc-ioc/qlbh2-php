@@ -149,7 +149,7 @@ require_once __DIR__ . '/inc_header.php';
     </div>
     <div class="grid-2">
       <div class="field"><label>Địa chỉ *</label><input class="input" name="address" required value="<?= e($supplier['address'] ?? '') ?>"></div>
-      <div class="field"><label>Số điện thoại</label><input class="input" name="phone" value="<?= e($supplier['phone'] ?? '') ?>"></div>
+      <div class="field"><label>Số điện thoại</label><input class="input" name="phone" inputmode="tel" value="<?= e($supplier['phone'] ?? '') ?>"></div>
     </div>
     <button type="submit" class="btn">Lưu thông tin</button>
   </form>

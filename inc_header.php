@@ -299,7 +299,7 @@ if ($isManagerUp) {
   .badge-gray { background: #f1f5f9; color: #475569; }
   .text-right { text-align: right; }
   .text-center { text-align: center; }
-  .muted { color: #94a3b8; }
+  .muted { color: #64748b; }
 
   /* Responsive - man hinh dien thoai */
   .hamburger { display: none; background: none; border: none; font-size: 22px; cursor: pointer; color: #334155; padding: 4px 8px; margin-right: auto; }
@@ -322,6 +322,12 @@ if ($isManagerUp) {
     /* Hang bo loc / nut xep ngang cho xuong dong, luoi 2 cot xep thanh 1 cot (tranh tran ngang tren dien thoai) */
     .content form[style*="display:flex"] { flex-wrap: wrap; }
     .content [style*="grid-template-columns:2fr 1fr"], .content [style*="grid-template-columns:1fr 1fr;gap:24px"] { grid-template-columns: 1fr !important; }
+    /* O nhap duoi 16px: iPhone tu phong to trang moi lan cham vao. Nut thap duoi 34px: kho bam trung */
+    .content input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]), .content select, .content textarea, #fbModal .input, #qs-input { font-size: 16px !important; }
+    .content input[type=file] { max-width: 100%; }
+    .content .btn { min-height: 34px; }
+    .content a.btn { padding-top: 8px !important; padding-bottom: 8px !important; }
+    .topbar button, .topbar a { padding-top: 6px !important; padding-bottom: 6px !important; }
     .trial-banner { flex-wrap: wrap; padding: 8px 14px; }
     #qs-open .qs-chu { display: none; }
   }

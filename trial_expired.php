@@ -25,7 +25,7 @@ $isPaidExpired = $stmt->fetchColumn() === 'PAID';
   p { color: #64748b; font-size: 14px; line-height: 1.6; }
   .btn { display: inline-block; background: #2563eb; color: #fff; border: none; border-radius: 8px; padding: 12px 22px; font-size: 14px; font-weight: 600; text-decoration: none; margin-top: 16px; }
   .btn:hover { background: #1d4ed8; }
-  .logout-link { display: block; margin-top: 18px; font-size: 12px; color: #94a3b8; text-decoration: none; }
+  .logout-link { display: block; margin-top: 18px; font-size: 12px; color: #64748b; text-decoration: none; }
   .logout-link:hover { text-decoration: underline; }
 </style>
 <link rel="icon" type="image/png" sizes="32x32" href="img/logo-32.png">
@@ -51,7 +51,7 @@ $isPaidExpired = $stmt->fetchColumn() === 'PAID';
     <?php if (($user['role'] ?? '') === 'ADMIN'): ?>
       <p style="margin:14px 0 0;"><a href="tenant_export.php" style="font-size:13.5px;">⬇ Tải toàn bộ dữ liệu của tôi (file sao lưu)</a></p>
     <?php endif; ?>
-    <p style="font-size:12px;color:#94a3b8;margin-top:14px;">
+    <p style="font-size:12px;color:#64748b;margin-top:14px;">
       Hoặc liên hệ trực tiếp: ĐT/Zalo <b>0945289666</b> — Email <b>hoangnamcnc@gmail.com</b>
     </p>
     <a class="logout-link" href="logout.php">Đăng xuất</a>

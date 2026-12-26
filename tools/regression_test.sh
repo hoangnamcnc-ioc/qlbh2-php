@@ -706,6 +706,18 @@ eq "khach trung: SDT chua co khong bao trung" "[]" "$(curl -s -b $CJ "$A/khach_t
 eq "form khach co canh bao trung SDT" "1" "$([ "$(curl -s -b $CJ $A/customer_form.php | grep -c 'id="phone-hint"')" -ge 1 ] && echo 1 || echo 0)"
 eq "so quy co goi y ly do (datalist)" "1" "$([ "$(curl -s -b $CJ $A/cashbook.php | grep -c 'id="reason-list"')" -ge 1 ] && echo 1 || echo 0)"
 
+echo "== 6y. Phieu rat nhieu dong (PHP chi nhan 1.000 truong moi lan gui)"
+TG=$(tk $A/stock_receipt_form.php $CJ)
+python - "$TG" "$SIDX" "$PID" > "$W/goi.txt" <<'PY'
+import sys,json
+t,s,p=sys.argv[1:4]; d=[["csrf",t],["supplier_id",s],["paid_amount","0"]]
+for i in range(400): d+=[["product_id[]",p],["variant_id[]",""],["quantity[]","1"],["cost_price[]","1000"]]
+sys.stdout.write(json.dumps(d))
+PY
+RG=$(cd "$W" && curl -s -L -b $CJ -c $CJ --data-urlencode "qlbh_goi@goi.txt" $A/stock_receipt_form.php)
+eq "phieu nhap 400 dong gui goi: ghi du 400.000d" "1" "$([ "$(echo "$RG" | grep -c '400\.000')" -ge 1 ] && echo 1 || echo 0)"
+eq "goi thieu ma CSRF bi tu choi" "403" "$(curl -s -o /dev/null -w '%{http_code}' -b $CJ -c $CJ --data-urlencode 'qlbh_goi=[["supplier_id","1"]]' $A/stock_receipt_form.php)"
+
 echo "== 7. Doi chieu so lieu sau toan bo kich ban"
 DC=$(curl -s -b $CJ $A/doi_chieu.php)
 eq "trang doi chieu mo duoc va khong bao lech" "1" "$(echo "$DC" | grep -c 'Không phát hiện chỗ nào lệch')"

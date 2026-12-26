@@ -16,9 +16,10 @@
     bar.style.width = '0%';
     requestAnimationFrame(function () { bar.style.width = '80%'; });
   }
-  document.addEventListener('submit', function (e) {
+  // Nghe o window, luc noi bot: form bi bam "Huy" o hop xac nhan thi khong hien thanh dang tai
+  window.addEventListener('submit', function (e) {
     if (e.target.tagName === 'FORM' && !e.defaultPrevented) batDauLoad();
-  }, true);
+  });
   document.addEventListener('click', function (e) {
     var a = e.target.closest('a[href]');
     if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
@@ -213,6 +214,7 @@ foreach (($navGroups ?? []) as $qsG => $qsItems) {
 })();
 </script>
 
+<?php require __DIR__ . '/inc_form.php'; ?>
 <script>
 // PWA: dang ky service worker (chi giu trang bao mat mang + anh, khong luu trang da dang nhap) va nut "Cai ung dung" khi trinh duyet cho phep
 if ('serviceWorker' in navigator) {

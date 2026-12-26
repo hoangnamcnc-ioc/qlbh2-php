@@ -1362,7 +1362,7 @@ on('qa-gift', 'click', () => {
       panel.innerHTML += '<div style="margin-top:8px;">' + data.map(g => {
         const can = currentCustomerPoints >= g.points_required;
         return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid #f1f5f9;">
-          <span style="font-size:13px;${can ? '' : 'color:#94a3b8;'}">${escapeHtml(g.name)} — ${g.points_required} điểm${g.stock_qty !== null ? ' (còn ' + g.stock_qty + ')' : ''}</span>
+          <span style="font-size:13px;${can ? '' : 'color:#64748b;'}">${escapeHtml(g.name)} — ${g.points_required} điểm${g.stock_qty !== null ? ' (còn ' + g.stock_qty + ')' : ''}</span>
           <button type="button" class="btn ${can ? '' : 'btn-secondary'}" data-gift-id="${g.id}" data-gift-name="${escapeHtml(g.name)}" ${can ? '' : 'disabled'} style="padding:4px 10px;font-size:12px;">Đổi ngay</button>
         </div>`;
       }).join('') + '</div>';

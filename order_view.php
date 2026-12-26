@@ -165,10 +165,10 @@ require_once __DIR__ . '/inc_header.php';
       <div style="flex:1;display:flex;align-items:center;">
         <div style="display:flex;flex-direction:column;align-items:center;flex-shrink:0;">
           <div style="width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;
-            <?= $i <= $currentIdx ? 'background:#2563eb;color:#fff;' : 'background:#e2e8f0;color:#94a3b8;' ?>">
+            <?= $i <= $currentIdx ? 'background:#2563eb;color:#fff;' : 'background:#e2e8f0;color:#64748b;' ?>">
             <?= $i + 1 ?>
           </div>
-          <div style="font-size:12px;margin-top:4px;white-space:nowrap;<?= $i <= $currentIdx ? 'color:#1e293b;font-weight:600;' : 'color:#94a3b8;' ?>"><?= e($label) ?></div>
+          <div style="font-size:12px;margin-top:4px;white-space:nowrap;<?= $i <= $currentIdx ? 'color:#1e293b;font-weight:600;' : 'color:#64748b;' ?>"><?= e($label) ?></div>
         </div>
         <?php if ($i < count($pipeline) - 1): ?>
           <div style="flex:1;height:2px;<?= $i < $currentIdx ? 'background:#2563eb;' : 'background:#e2e8f0;' ?>margin:0 4px 18px;"></div>

@@ -103,7 +103,7 @@ function soDoCss(): void
   .sdcn-tile .t { font-weight:700; font-size:13.5px; line-height:1.25; }
   .sdcn-tile .d { font-size:11.5px; color:#64748b; line-height:1.3; }
   .sdcn-arrow { flex:0 0 28px; display:flex; align-items:center; justify-content:center; font-size:26px; color:#0ea5e9; font-weight:800; }
-  .sdcn-empty { font-size:12.5px; color:#94a3b8; padding:10px 4px; text-align:center; }
+  .sdcn-empty { font-size:12.5px; color:#64748b; padding:10px 4px; text-align:center; }
   @media (max-width: 1500px) {
     .sdcn-flow { flex-direction:column; flex-wrap:nowrap; }
     .sdcn-stage { flex:none; }

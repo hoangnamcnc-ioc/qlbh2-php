@@ -262,6 +262,7 @@ function autoLoad(url) {
   });
 }
 window.addEventListener('load', () => {
+  if (window.qlbhDaTraLai) return;   // vua bao loi: danh sach dang kiem da duoc tra lai, khong nap de len
   const qs = new URLSearchParams(location.search);
   const b = branchSelect.value;
   if (!b) return;

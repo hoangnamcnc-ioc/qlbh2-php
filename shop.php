@@ -120,6 +120,7 @@ $categories = array_keys($categories);
   .close { float:right; background:none; border:none; font-size:24px; color:var(--muted); cursor:pointer; }
   .muted { color:var(--muted); font-size:13px; }
   .empty { text-align:center; color:var(--muted); padding:30px 10px; }
+  @media (max-width: 860px) { input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; } }   /* iPhone khong tu phong to khi cham vao o */
 </style>
 </head>
 <body>

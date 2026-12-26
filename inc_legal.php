@@ -14,7 +14,7 @@ const LEGAL_UPDATED = '13/10/2026';
 /** Dong ban quyen + lien ket dieu khoan/bao mat (HTML, da escape) - dung o chan trang cac trang. */
 function legalFooterHtml(string $style = ''): string
 {
-    return '<div class="legal-footer" style="font-size:12px;color:#94a3b8;text-align:center;padding:14px 8px;' . $style . '">'
+    return '<div class="legal-footer" style="font-size:12px;color:#64748b;text-align:center;padding:14px 8px;' . $style . '">'
         . '© ' . date('Y') . ' ' . htmlspecialchars(LEGAL_COMPANY) . '. Bảo lưu mọi quyền. · '
         . '<a href="dieu_khoan.php" style="color:inherit;text-decoration:underline;">Điều khoản sử dụng</a> · '
         . '<a href="chinh_sach_bao_mat.php" style="color:inherit;text-decoration:underline;">Chính sách bảo mật</a></div>';

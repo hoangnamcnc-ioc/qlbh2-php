@@ -345,6 +345,7 @@ submitBtn.addEventListener('click', () => {
     .then(r => r.json())
     .then(d => {
       if (d && d.order_id) {
+        window.qlbhDaGui = true;
         window.location = 'order_view.php?id=' + d.order_id;
         return;
       }

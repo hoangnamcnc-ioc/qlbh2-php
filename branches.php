@@ -62,7 +62,7 @@ require_once __DIR__ . '/inc_header.php';
     <input type="hidden" name="action" value="create">
     <div class="grid-2">
       <div class="field"><label>Tên chi nhánh *</label><input class="input" name="name" required></div>
-      <div class="field"><label>Số điện thoại</label><input class="input" name="phone"></div>
+      <div class="field"><label>Số điện thoại</label><input class="input" name="phone" inputmode="tel"></div>
     </div>
     <div class="field"><label>Địa chỉ</label><input class="input" name="address"></div>
     <button type="submit" class="btn">Thêm chi nhánh</button>
@@ -92,7 +92,7 @@ require_once __DIR__ . '/inc_header.php';
           <input type="hidden" name="action" value="update">
           <input type="hidden" name="id" value="<?= (int) $b['id'] ?>">
           <div class="field" style="margin:0;flex:1;min-width:160px;"><label style="font-size:11px;">Tên chi nhánh</label><input class="input" name="name" value="<?= e($b['name']) ?>" required></div>
-          <div class="field" style="margin:0;flex:1;min-width:140px;"><label style="font-size:11px;">SĐT</label><input class="input" name="phone" value="<?= e($b['phone'] ?? '') ?>"></div>
+          <div class="field" style="margin:0;flex:1;min-width:140px;"><label style="font-size:11px;">SĐT</label><input class="input" name="phone" inputmode="tel" value="<?= e($b['phone'] ?? '') ?>"></div>
           <div class="field" style="margin:0;flex:2;min-width:200px;"><label style="font-size:11px;">Địa chỉ</label><input class="input" name="address" value="<?= e($b['address'] ?? '') ?>"></div>
           <button type="submit" class="btn btn-secondary" style="padding:8px 12px;font-size:12px;">Lưu</button>
         </form>

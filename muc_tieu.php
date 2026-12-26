@@ -111,7 +111,7 @@ echo thanhTabNghiepVu('baocao');
       <?php foreach (array_reverse($hist) as $h): $p = $h['tgt'] > 0 ? $h['rev'] / $h['tgt'] * 100 : null; ?>
         <tr><td><a href="muc_tieu.php?thang=<?= e($h['m']) ?>"><?= e($h['m']) ?></a></td><td style="text-align:right;"><?= money($h['rev']) ?></td>
           <td style="text-align:right;"><?= $h['tgt'] > 0 ? money($h['tgt']) : '<span class="muted">—</span>' ?></td>
-          <td style="text-align:right;font-weight:600;color:<?= $p === null ? '#94a3b8' : ($p >= 100 ? '#059669' : '#dc2626') ?>;"><?= $p === null ? '—' : round($p) . '%' ?></td></tr>
+          <td style="text-align:right;font-weight:600;color:<?= $p === null ? '#64748b' : ($p >= 100 ? '#059669' : '#dc2626') ?>;"><?= $p === null ? '—' : round($p) . '%' ?></td></tr>
       <?php endforeach; ?>
     </tbody>
   </table>

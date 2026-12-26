@@ -107,6 +107,7 @@ $currentIdx = $order ? array_search($order['status'], $stepKeys, true) : false;
   .line { display:flex; justify-content:space-between; gap:10px; font-size:14px; padding:5px 0; border-bottom:1px dashed var(--line); }
   .muted { color:var(--muted); font-size:13px; }
   a { color:var(--brand); }
+  @media (max-width: 860px) { input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; } }   /* iPhone khong tu phong to khi cham vao o */
 </style>
 </head>
 <body>

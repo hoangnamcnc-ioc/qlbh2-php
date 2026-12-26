@@ -117,7 +117,7 @@ require_once __DIR__ . '/inc_header.php';
     <div class="grid-2">
       <div class="field">
         <label>Số điện thoại</label>
-        <input class="input" name="phone" id="f-phone" value="<?= e($customer['phone'] ?? '') ?>">
+        <input class="input" name="phone" inputmode="tel" id="f-phone" value="<?= e($customer['phone'] ?? '') ?>">
         <div id="phone-hint" style="font-size:12px;margin-top:3px;color:#b45309;"></div>
       </div>
       <div class="field">

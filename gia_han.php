@@ -64,7 +64,7 @@ require_once __DIR__ . '/inc_header.php';
       <label>Người liên hệ</label>
       <input type="text" name="contact_name" value="<?= e($currentUser['name']) ?>" style="width:100%;margin-bottom:12px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:6px;box-sizing:border-box;">
       <label>Số điện thoại / Zalo *</label>
-      <input type="text" name="contact_phone" required style="width:100%;margin-bottom:12px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:6px;box-sizing:border-box;">
+      <input type="text" name="contact_phone" inputmode="tel" required style="width:100%;margin-bottom:12px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:6px;box-sizing:border-box;">
       <label>Ghi chú (ví dụ: muốn gia hạn bao lâu, nâng cấp gói nào...)</label>
       <textarea name="message" rows="3" style="width:100%;margin-bottom:16px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:6px;box-sizing:border-box;font-family:inherit;"></textarea>
       <button type="submit" class="btn">Gửi yêu cầu gia hạn</button>
