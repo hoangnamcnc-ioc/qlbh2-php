@@ -52,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'categ
         ->execute([mb_substr(post('category'), 0, 100) ?: null, $id, $tenantId]);
     redirect('supplier_view.php?id=' . $id);
 }
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === '') {   // tra no; form sua thong tin bi loi khong duoc lot xuong day
     checkCsrf();
     $amount = postFloat('amount');
     $branchId = hasRole('ADMIN') ? (int) ($_POST['branch_id'] ?? 0) : effectiveBranchId($currentUser);
