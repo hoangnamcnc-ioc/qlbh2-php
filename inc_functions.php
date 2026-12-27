@@ -680,10 +680,11 @@ function darkenColor(string $hex, int $percent = 15): string
 }
 
 /** Ghi 1 dòng nhật ký hoạt động (Cấu hình > Nhật ký hoạt động). */
-function logActivity(string $action, string $detail = ''): void
+/** $taiKhoan: nguoi thuc hien khi chua dang nhap (vd dat lai mat khau qua email), de nhat ky cua cua hang do van thay. */
+function logActivity(string $action, string $detail = '', ?array $taiKhoan = null): void
 {
     // Trang goi tu ben ngoai (VNPay IPN / return...) khong nap inc_auth.php: khong co nguoi dang nhap, ghi la "He thong".
-    $user = function_exists('currentUser') ? currentUser() : null;
+    $user = $taiKhoan ?? (function_exists('currentUser') ? currentUser() : null);
     db()->prepare('INSERT INTO activity_logs (user_id, user_name, action, detail, tenant_id) VALUES (?,?,?,?,?)')
         ->execute([$user['id'] ?? null, $user['name'] ?? 'Hệ thống', $action, $detail, $user['tenant_id'] ?? null]);
 }

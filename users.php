@@ -60,6 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $hash = password_hash($newPassword, PASSWORD_DEFAULT);
             $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([$hash, $id]);
+            if ($id === (int) $currentUser['id']) $_SESSION['mk'] = dauMatKhau($hash);
             logActivity('USER_RESET_PASSWORD', 'user_id=' . $id);
             redirect('users.php?reset=1');
         }

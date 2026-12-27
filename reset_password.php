@@ -8,7 +8,7 @@ $error = null;
 $success = false;
 
 $resetStmt = $pdo->prepare(
-    'SELECT pr.*, u.email FROM password_resets pr JOIN users u ON u.id = pr.user_id
+    'SELECT pr.*, u.email, u.name, u.tenant_id FROM password_resets pr JOIN users u ON u.id = pr.user_id
      WHERE pr.token = ? AND pr.used = 0 AND pr.expires_at > NOW()'
 );
 $resetStmt->execute([$token]);
@@ -45,7 +45,7 @@ if (!$reset) {
             $error = $ex instanceof RuntimeException ? loiDeHieu($ex) : 'Không đổi được mật khẩu, vui lòng thử lại.';
         }
         if ($error === null) {
-            logActivity('PASSWORD_RESET_DONE', $reset['email']);
+            logActivity('PASSWORD_RESET_DONE', $reset['email'], ['id' => $reset['user_id'], 'name' => $reset['name'], 'tenant_id' => $reset['tenant_id']]);
             $success = true;
         }
     }

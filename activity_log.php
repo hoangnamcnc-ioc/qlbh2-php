@@ -8,6 +8,10 @@ $actionLabels = [
     'LOGIN' => 'Đăng nhập', 'LOGOUT' => 'Đăng xuất',
     'USER_CREATE' => 'Tạo tài khoản', 'USER_TOGGLE' => 'Khóa/mở khóa tài khoản',
     'USER_ROLE_CHANGE' => 'Đổi vai trò/chi nhánh', 'USER_RESET_PASSWORD' => 'Đặt lại mật khẩu',
+    'PASSWORD_CHANGE' => 'Tự đổi mật khẩu', 'PASSWORD_RESET_DONE' => 'Đặt lại mật khẩu qua email',
+    'CASHBOOK_ADD' => 'Nhập phiếu thu/chi tay', 'EXPENSE_ADD' => 'Thêm khoản chi phí', 'EXPENSE_CLASSIFY' => 'Phân loại khoản chi',
+    'RECURRING_RUN' => 'Tạo phiếu chi định kỳ', 'CASH_COUNT' => 'Kiểm đếm tiền mặt',
+    'BOOKS_LOCK' => 'Khóa sổ', 'BOOKS_UNLOCK' => 'Mở khóa sổ', 'SUPPLIER_DEBT_PAY' => 'Trả nợ nhà cung cấp',
     'STORE_SETTINGS_UPDATE' => 'Sửa thông tin cửa hàng', 'SALES_SETTINGS_UPDATE' => 'Sửa cấu hình bán hàng',
     'INVENTORY_SETTINGS_UPDATE' => 'Sửa cấu hình kho', 'BRANCH_CREATE' => 'Tạo chi nhánh',
     'CHANNEL_CREATE' => 'Tạo kênh bán hàng', 'CHANNEL_TOGGLE' => 'Bật/tắt kênh bán hàng',
@@ -36,8 +40,8 @@ require_once __DIR__ . '/inc_header.php';
 <a href="settings.php" class="muted" style="font-size:14px;">← Cấu hình</a>
 <h1 style="font-size:24px;font-weight:600;margin:8px 0 8px;">Nhật ký hoạt động</h1>
 <p class="muted" style="margin:0 0 16px;font-size:13px;">
-  Ghi lại các thao tác quan trọng: đăng nhập/đăng xuất, tạo/sửa tài khoản, thay đổi cấu hình hệ
-  thống. Hiển thị tối đa 200 dòng gần nhất.
+  Ghi lại các thao tác quan trọng: đăng nhập/đăng xuất, đổi mật khẩu, tạo/sửa tài khoản, thu chi nhập tay,
+  thay đổi cấu hình hệ thống. Hiển thị tối đa 200 dòng gần nhất.
 </p>
 
 <form style="margin-bottom:16px;">

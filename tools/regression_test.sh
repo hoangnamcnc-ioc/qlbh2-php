@@ -724,6 +724,23 @@ eq "nhap qua dai: khong trang trang, khong lo cau SQL" "1|0" "$([ -s "$W/dai.htm
 curl -s -b $CJ -c $CJ -o "$W/dai2.html" --data-urlencode csrf="$(tk $A/product_form.php $CJ)" --data-urlencode "name=SP so lon" -d "sku=SOLON$RANDOM&sell_price=99999999999999999&product_type=PRODUCT&is_active=1" $A/product_form.php
 eq "gia qua lon: khong lo cau SQL" "0" "$(grep -c 'SQLSTATE' "$W/dai2.html")"
 
+echo "== 6z. Doi mat khau dang xuat may khac; thu chi tay co nhat ky"
+vao() { local t; t=$(tk $A/login.php $W/$1); curl -s -b $W/$1 -c $W/$1 -o /dev/null --form-string csrf="$t" --form-string email=$2 --form-string password=$3 $A/login.php; }
+di() { curl -s -b $W/$1 -c $W/$1 -o /dev/null -w '%{redirect_url}' $A/$2 | sed 's#.*/##'; }
+vao cj_m1 zzreg_cash@example.com Test1234; vao cj_m2 zzreg_cash@example.com Test1234
+eq "2 may cung dang nhap duoc" "|" "$(di cj_m1 change_password.php)|$(di cj_m2 change_password.php)"
+curl -s -b $W/cj_m1 -c $W/cj_m1 -o /dev/null --data-urlencode csrf="$(tk $A/change_password.php $W/cj_m1)" -d "current_password=Test1234&new_password=Test5678&confirm_password=Test5678" $A/change_password.php
+eq "doi mat khau: may dang dung o lai, may kia phai dang nhap lai" "|login.php?doimk=1" "$(di cj_m1 change_password.php)|$(di cj_m2 change_password.php)"
+eq "may kia: khong con vao duoc bang phien cu" "login.php" "$(di cj_m2 change_password.php)"
+eq "trang dang nhap bao ro mat khau vua doi" "1" "$(curl -s "$A/login.php?doimk=1" | grep -c 'vừa được đổi')"
+vao cj_m2 zzreg_cash@example.com Test5678; eq "dang nhap lai bang mat khau moi duoc" "" "$(di cj_m2 change_password.php)"
+UIDC=$(curl -s -b $CJ $A/users.php | tr -d '\r\n' | grep -o 'zzreg_cash@example.com.*' | grep -o 'name="id" value="[0-9]*"' | head -1 | grep -o '[0-9]*')
+curl -s -b $CJ -c $CJ -o /dev/null --data-urlencode csrf="$(tk $A/users.php $CJ)" -d "action=reset_password&id=$UIDC&new_password=Test1234" $A/users.php
+eq "chu dat lai mat khau nhan vien: moi may cua nhan vien bi dang xuat, chu khong bi" "login.php?doimk=1|login.php?doimk=1|" "$(di cj_m1 change_password.php)|$(di cj_m2 change_password.php)|$(di cj_a users.php)"
+curl -s -b $CJ -c $CJ -o /dev/null --data-urlencode csrf="$(tk $A/cashbook.php $CJ)" --data-urlencode "reason=Mua nuoc uong reg" -d "type=PAYMENT&amount=12345&payment_method=CASH" $A/cashbook.php
+eq "thu chi tay: nhat ky co dung 1 dong, du so tien va ly do" "1" "$(curl -s -b $CJ "$A/activity_log.php?action=CASHBOOK_ADD" | grep 'Mua nuoc uong reg' | grep -c '12\.345')"
+eq "nhat ky co dong tu doi mat khau cua nhan vien" "1" "$(curl -s -b $CJ "$A/activity_log.php?action=PASSWORD_CHANGE" | grep -c 'zzreg_cash@example.com')"
+
 echo "== 7. Doi chieu so lieu sau toan bo kich ban"
 DC=$(curl -s -b $CJ $A/doi_chieu.php)
 eq "trang doi chieu mo duoc va khong bao lech" "1" "$(echo "$DC" | grep -c 'Không phát hiện chỗ nào lệch')"

@@ -32,6 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($lockLeft <= 0 && $row && password_verify($password, $row['password_hash'])) {
         rateLimitReset($lockAction);
         $_SESSION['locked'] = false;
+        $_SESSION['mk'] = dauMatKhau($row['password_hash']);   // vua nhap dung mat khau hien tai
         logActivity('UNLOCK', $user['email'] ?? '');
         redirect('so_do_chuc_nang.php');
     }

@@ -11,6 +11,10 @@ if (isset($_GET['locked'])) {
     $error = 'Tài khoản của bạn đã bị khóa hoặc thay đổi quyền, vui lòng đăng nhập lại.';
 }
 
+if (isset($_GET['doimk'])) {
+    $error = 'Mật khẩu của tài khoản vừa được đổi. Vui lòng đăng nhập lại bằng mật khẩu mới.';
+}
+
 $storeLogo = getSetting('store_logo', '');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

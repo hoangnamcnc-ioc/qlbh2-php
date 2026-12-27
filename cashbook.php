@@ -29,9 +29,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $prefix = $type === 'RECEIPT' ? 'PT' : 'PC';
         $code = $prefix . substr((string) (int) round(microtime(true) * 1000), -8);
+        $pdo->beginTransaction();   // phieu va nhat ky ghi cung nhau
         $pdo->prepare(
             'INSERT INTO cashbook_entries (code, branch_id, type, amount, reason, payment_method, created_by_id, category) VALUES (?,?,?,?,?,?,?,?)'
         )->execute([$code, $branchId, $type, $amount, $reason, $paymentMethod, $currentUser['id'], $category]);
+        $loai = $category === 'OWNER_DRAW' ? 'Chủ rút tiền' : ($category === 'OWNER_DEPOSIT' ? 'Chủ góp vốn' : ($type === 'RECEIPT' ? 'Phiếu thu' : 'Phiếu chi'));
+        logActivity('CASHBOOK_ADD', "$loai $code: " . money($amount) . ', ' . $paymentLabels[$paymentMethod] . ', ' . $reason);
+        $pdo->commit();
         redirect('cashbook.php');
     }
 }

@@ -27,7 +27,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $hash = password_hash($new, PASSWORD_DEFAULT);
         $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')
             ->execute([$hash, $currentUser['id']]);
-        $success = 'Đã đổi mật khẩu thành công.';
+        $_SESSION['mk'] = dauMatKhau($hash);   // may nay dung tiep, cac may khac phai dang nhap lai
+        logActivity('PASSWORD_CHANGE', $currentUser['email'] ?? '');
+        $success = 'Đã đổi mật khẩu thành công. Các máy khác đang đăng nhập tài khoản này sẽ phải đăng nhập lại.';
     }
 }
 

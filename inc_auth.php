@@ -24,6 +24,12 @@ function currentUser(): ?array
     return $_SESSION['user'] ?? null;
 }
 
+/** Dấu của mật khẩu đang dùng, giữ trong phiên: mật khẩu đổi thì dấu khác đi và các phiên cũ tự hết hiệu lực. */
+function dauMatKhau(string $passwordHash): string
+{
+    return substr(hash('sha256', $passwordHash), 0, 32);
+}
+
 /**
  * Đồng bộ lại role/chi nhánh/trạng thái hoạt động của user trong session với dữ liệu mới nhất
  * trong DB — tránh trường hợp tài khoản đã bị khóa/đổi quyền nhưng phiên đăng nhập cũ (trình
@@ -38,7 +44,7 @@ function refreshUserSession(): void
     }
     $checked = true;
 
-    $stmt = db()->prepare('SELECT role, branch_id, tenant_id, is_active, name, custom_role_id FROM users WHERE id = ?');
+    $stmt = db()->prepare('SELECT role, branch_id, tenant_id, is_active, name, custom_role_id, password_hash FROM users WHERE id = ?');
     $stmt->execute([$_SESSION['user']['id']]);
     $fresh = $stmt->fetch();
 
@@ -47,6 +53,16 @@ function refreshUserSession(): void
         session_destroy();
         redirect('login.php?locked=1');
     }
+
+    // Mat khau da doi (tu doi o may khac, dat lai qua email, hoac chu cua hang dat lai): phien cu phai dang nhap lai.
+    // Phien mo tu truoc khi co tinh nang nay chua co dau thi nhan dau hien tai, khong bi day ra dot ngot.
+    $dau = dauMatKhau($fresh['password_hash']);
+    if (!hash_equals($_SESSION['mk'] ?? $dau, $dau)) {
+        $_SESSION = [];
+        session_destroy();
+        redirect('login.php?doimk=1');
+    }
+    $_SESSION['mk'] = $dau;
 
     $_SESSION['user']['role'] = $fresh['role'];
     $_SESSION['user']['branch_id'] = $fresh['branch_id'];
@@ -431,12 +447,14 @@ function attemptLogin(string $email, string $password): ?array
 
     rateLimitReset('login');
     rateLimitReset(loginEmailAction($email));
+    $dau = dauMatKhau($user['password_hash']);
     unset($user['password_hash']);
     // Doi session ID moi khi dang nhap thanh cong - chan "session fixation" (ke tan cong dat
     // truoc 1 session ID roi du nan nhan dang nhap bang chinh ID do de chiem phien sau khi
     // dang nhap thanh cong).
     session_regenerate_id(true);
     $_SESSION['user'] = $user;
+    $_SESSION['mk'] = $dau;
     require_once __DIR__ . '/inc_functions.php';
     logActivity('LOGIN', $user['email']);
     return $user;
