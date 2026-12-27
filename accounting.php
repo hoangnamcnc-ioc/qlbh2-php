@@ -107,8 +107,9 @@ if (isset($_GET['nhom']) && in_array($_GET['nhom'], ['2', '3'], true)) {
 $nhomThue = getSetting('accounting_tax_group', '2') === '3' ? '3' : '2';
 
 // Sổ doanh thu theo mẫu S1a-HKD / S2a-HKD / S2b-HKD (Thông tư 152/2025/TT-BTC)
-$tuNgay = $_GET['tu'] ?? date('Y-m-01');
-$denNgay = $_GET['den'] ?? date('Y-m-d');
+$ngayHopLe = static fn(string $v): bool => ($d = DateTime::createFromFormat('!Y-m-d', $v)) && $d->format('Y-m-d') === $v;
+$tuNgay = $ngayHopLe((string) ($_GET['tu'] ?? '')) ? $_GET['tu'] : date('Y-m-01');
+$denNgay = $ngayHopLe((string) ($_GET['den'] ?? '')) ? $_GET['den'] : date('Y-m-d');
 $mauSo = !$vuotNguong ? 'S1a-HKD' : ($nhomThue === '3' ? 'S2b-HKD' : 'S2a-HKD');
 $hienCotThue = $vuotNguong && $nhomThue === '2';
 
@@ -143,6 +144,8 @@ $traRows = $pdo->prepare(
 $traRows->execute([$tuNgay, $denNgay, $tenantId]);
 $traHang = $traRows->fetchAll();
 $tongTra = array_sum(array_map(static fn($r) => (float) $r['refund_amount'], $traHang));
+
+$doanhThuThuanKy = max(0, $tongTatCa - $tongTra);   // gia von ky cung da tru hang tra lai, hai ve phai cung cach tinh
 
 // Xuat Excel: doanh thu theo thang (doanh thu thuan), uoc tinh thue, so doanh thu chi tiet va hang tra lai trong ky.
 if (isset($_GET['export'])) {
@@ -422,46 +425,14 @@ require_once __DIR__ . '/inc_header.php';
     $chuaPhanLoaiKy = (int) $chuaPhanLoaiKy->fetchColumn();
 
     // --- S2d-HKD: So chi tiet vat lieu, dung cu, san pham, hang hoa (nhap - xuat - ton) ---
-    $nhapRows = $pdo->prepare(
-        "SELECT p.name, p.sku, SUM(sri.quantity) AS qty
-         FROM stock_receipt_items sri
-         JOIN stock_receipts sr ON sr.id = sri.receipt_id
-         JOIN branches b ON b.id = sr.branch_id
-         JOIN products p ON p.id = sri.product_id
-         WHERE DATE(sr.created_at) BETWEEN ? AND ? AND b.tenant_id = ?
-         GROUP BY sri.product_id"
-    );
-    $nhapRows->execute([$tuNgay, $denNgay, $tenantId]);
-    $nhapMap = [];
-    foreach ($nhapRows->fetchAll() as $r) $nhapMap[$r['name'] . '|' . $r['sku']] = (float) $r['qty'];
-
-    $xuatRows = $pdo->prepare(
-        "SELECT p.name, p.sku, SUM(oi.quantity) AS qty
-         FROM order_items oi
-         JOIN orders o ON o.id = oi.order_id
-         JOIN branches b ON b.id = o.branch_id
-         JOIN products p ON p.id = oi.product_id
-         WHERE DATE(o.created_at) BETWEEN ? AND ? AND o.status != 'CANCELLED' AND b.tenant_id = ?
-         GROUP BY oi.product_id"
-    );
-    $xuatRows->execute([$tuNgay, $denNgay, $tenantId]);
-    $xuatMap = [];
-    foreach ($xuatRows->fetchAll() as $r) $xuatMap[$r['name'] . '|' . $r['sku']] = (float) $r['qty'];
-
+    $nxMap = nhapXuatTheoKy($pdo, (int) $tenantId, $tuNgay, $denNgay);
     $tonRows = $pdo->prepare(
-        "SELECT p.name, p.sku, SUM(i.quantity) AS qty
-         FROM inventory i
-         JOIN branches b ON b.id = i.branch_id
-         JOIN products p ON p.id = i.product_id
-         WHERE b.tenant_id = ?
-         GROUP BY i.product_id"
+        "SELECT p.id, p.name, p.sku, COALESCE(t.qty, 0) AS qty
+         FROM products p LEFT JOIN (SELECT i.product_id, SUM(i.quantity) AS qty FROM inventory i JOIN branches b ON b.id = i.branch_id WHERE b.tenant_id = ? GROUP BY i.product_id) t ON t.product_id = p.id
+         WHERE p.tenant_id = ? AND p.product_type = 'PRODUCT' ORDER BY p.name, p.sku"
     );
-    $tonRows->execute([$tenantId]);
-    $tonMap = [];
-    foreach ($tonRows->fetchAll() as $r) $tonMap[$r['name'] . '|' . $r['sku']] = (float) $r['qty'];
-
-    $s2dKeys = array_unique(array_merge(array_keys($nhapMap), array_keys($xuatMap), array_keys($tonMap)));
-    sort($s2dKeys);
+    $tonRows->execute([$tenantId, $tenantId]);
+    $s2dRows = array_filter($tonRows->fetchAll(), static fn($r) => isset($nxMap[(int) $r['id']]) || (float) $r['qty'] != 0.0);
 
     // --- S2e-HKD: So chi tiet tien (thu - chi trong ky, so du cong don tu dau ky) ---
     $tienRows = $pdo->prepare(
@@ -504,9 +475,9 @@ require_once __DIR__ . '/inc_header.php';
   </table>
   <table style="margin-top:12px;">
     <tbody>
-      <tr><td>Tổng doanh thu trong kỳ</td><td class="text-right" style="font-weight:700;"><?= money($tongTatCa) ?></td></tr>
+      <tr><td>Tổng doanh thu trong kỳ<?= $tongTra > 0 ? ' (đã trừ hàng trả lại ' . money($tongTra) . ')' : '' ?></td><td class="text-right" style="font-weight:700;"><?= money($doanhThuThuanKy) ?></td></tr>
       <tr><td>Tổng chi phí trong kỳ</td><td class="text-right" style="font-weight:700;"><?= money($tongChiPhi) ?></td></tr>
-      <tr style="border-top:1px solid #e2e8f0;"><td style="font-weight:700;padding-top:8px;">Thu nhập tính thuế tạm tính</td><td class="text-right" style="font-weight:700;color:#2563eb;padding-top:8px;"><?= money($tongTatCa - $tongChiPhi) ?></td></tr>
+      <tr style="border-top:1px solid #e2e8f0;"><td style="font-weight:700;padding-top:8px;">Thu nhập tính thuế tạm tính</td><td class="text-right" style="font-weight:700;color:#2563eb;padding-top:8px;"><?= money($doanhThuThuanKy - $tongChiPhi) ?></td></tr>
     </tbody>
   </table>
 </div>
@@ -516,20 +487,22 @@ require_once __DIR__ . '/inc_header.php';
     <h2 style="font-size:15px;font-weight:600;margin:0 0 4px;">Sổ chi tiết vật liệu, dụng cụ, sản phẩm, hàng hóa</h2>
     <p class="muted" style="font-size:13px;margin:0 0 12px;">
       Theo mẫu <b>S2d-HKD</b> — nhập/xuất theo khoảng ngày đã chọn ở trên; tồn là số tồn kho hiện
-      tại tại thời điểm xem trang (không phải tồn cuối ngày <?= e($denNgay) ?>).
+      tại tại thời điểm xem trang (không phải tồn cuối ngày <?= e(date('d/m/Y', strtotime($denNgay))) ?>). Nhập gồm phiếu nhập,
+      khách trả, thành phẩm sản xuất, kiểm kho thừa; xuất gồm hàng bán, trả nhà cung cấp, xuất hủy, nguyên liệu,
+      vật tư và quà tặng, kiểm kho thiếu. Đơn đang chờ duyệt đã trừ tồn nhưng chưa ghi xuất. Sửa tồn trực tiếp không có chứng từ nên không hiện ở đây.
     </p>
   </div>
   <table>
     <thead><tr><th>Sản phẩm</th><th>SKU</th><th class="text-right">Nhập trong kỳ</th><th class="text-right">Xuất trong kỳ</th><th class="text-right">Tồn hiện tại</th></tr></thead>
     <tbody>
-      <?php if (!$s2dKeys): ?><tr><td colspan="5" class="muted">Không có dữ liệu.</td></tr><?php endif; ?>
-      <?php foreach ($s2dKeys as $key): [$ten, $sku] = explode('|', $key, 2); ?>
+      <?php if (!$s2dRows): ?><tr><td colspan="5" class="muted">Không có dữ liệu.</td></tr><?php endif; ?>
+      <?php foreach ($s2dRows as $r): $nx = $nxMap[(int) $r['id']] ?? ['nhap' => 0, 'xuat' => 0]; ?>
         <tr>
-          <td><?= e($ten) ?></td>
-          <td class="muted" style="font-family:monospace;"><?= e($sku) ?></td>
-          <td class="text-right"><?= fmtQty($nhapMap[$key] ?? 0) ?></td>
-          <td class="text-right"><?= fmtQty($xuatMap[$key] ?? 0) ?></td>
-          <td class="text-right"><?= fmtQty($tonMap[$key] ?? 0) ?></td>
+          <td><?= e($r['name']) ?></td>
+          <td class="muted" style="font-family:monospace;"><?= e($r['sku']) ?></td>
+          <td class="text-right"><?= fmtQty($nx['nhap']) ?></td>
+          <td class="text-right"><?= fmtQty($nx['xuat']) ?></td>
+          <td class="text-right"><?= fmtQty($r['qty']) ?></td>
         </tr>
       <?php endforeach; ?>
     </tbody>

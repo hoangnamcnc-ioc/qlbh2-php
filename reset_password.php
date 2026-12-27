@@ -42,7 +42,7 @@ if (!$reset) {
             $pdo->commit();
         } catch (Throwable $ex) {
             $pdo->rollBack();
-            $error = $ex instanceof RuntimeException ? $ex->getMessage() : 'Không đổi được mật khẩu, vui lòng thử lại.';
+            $error = $ex instanceof RuntimeException ? loiDeHieu($ex) : 'Không đổi được mật khẩu, vui lòng thử lại.';
         }
         if ($error === null) {
             logActivity('PASSWORD_RESET_DONE', $reset['email']);

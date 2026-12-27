@@ -95,7 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 redirect('xuat_huy.php?done=' . urlencode($code));
             } catch (RuntimeException $ex) {
                 $pdo->rollBack();
-                $error = $ex->getMessage();
+                $error = loiDeHieu($ex);
             } catch (Throwable $ex) {
                 $pdo->rollBack();
                 $error = 'Không thể xuất hủy, vui lòng thử lại';

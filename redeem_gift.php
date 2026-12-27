@@ -66,7 +66,7 @@ try {
     echo json_encode(['success' => true, 'remaining_points' => $remaining, 'gift_name' => $gift['name']], JSON_UNESCAPED_UNICODE);
 } catch (RuntimeException $ex) {
     $pdo->rollBack();
-    echo json_encode(['error' => $ex->getMessage()]);
+    echo json_encode(['error' => loiDeHieu($ex)]);
 } catch (Throwable $ex) {
     $pdo->rollBack();
     http_response_code(500);

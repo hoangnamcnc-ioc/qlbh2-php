@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             . "SDT/Zalo: $contactPhone\n"
             . "Ghi chu: " . ($message ?: '(không có)') . "\n"
             . "Han hien tai: " . ($tenant['trial_ends_at'] ?? '(gói trả phí)') . "\n";
-        sendMail(SUPPORT_EMAIL, $subject, $body, post('contact_email') ?: null);
+        sendMail(SUPPORT_EMAIL, $subject, $body, ($currentUser['email'] ?? '') ?: ($tenant['owner_email'] ?: null));
 
         logActivity('RENEWAL_REQUEST', 'tenant_id=' . $currentUser['tenant_id']);
         $sent = true;

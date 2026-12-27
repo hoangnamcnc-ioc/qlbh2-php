@@ -13,30 +13,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         setSetting($key, post($key));
     }
 
-    if (!empty($_FILES['logo']) && $_FILES['logo']['error'] === UPLOAD_ERR_OK) {
-        $allowed = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
-        $tmpPath = $_FILES['logo']['tmp_name'];
-        $mime = mime_content_type($tmpPath);
-        if (isset($allowed[$mime]) && $_FILES['logo']['size'] <= 3 * 1024 * 1024) {
-            $ext = $allowed[$mime];
-            $filename = 'logo_' . bin2hex(random_bytes(8)) . '.' . $ext;
-            $dir = __DIR__ . '/uploads/store';
-            if (!is_dir($dir)) {
-                mkdir($dir, 0755, true);
-            }
-            if (move_uploaded_file($tmpPath, $dir . '/' . $filename)) {
-                $oldLogo = getSetting('store_logo', '');
-                setSetting('store_logo', $filename);
-                if ($oldLogo && is_file($dir . '/' . $oldLogo)) {
-                    unlink($dir . '/' . $oldLogo);
-                }
-            }
-        }
+    [$filename, $loiAnh] = luuAnhTaiLen($_FILES['logo'] ?? null, 'store', 'logo');
+    $oldLogo = '';
+    if ($filename !== null) {
+        $oldLogo = getSetting('store_logo', '');
+        setSetting('store_logo', $filename);
     }
 
     $pdo->commit();
+    if ($oldLogo && is_file(__DIR__ . '/uploads/store/' . $oldLogo)) unlink(__DIR__ . '/uploads/store/' . $oldLogo);
     logActivity('STORE_SETTINGS_UPDATE');
-    redirect('store_settings.php?saved=1');
+    redirect('store_settings.php?saved=1' . ($loiAnh !== null ? '&loi_anh=' . urlencode($loiAnh) : ''));
 }
 
 $values = [];
@@ -52,6 +39,7 @@ require_once __DIR__ . '/inc_header.php';
 <h1 style="font-size:24px;font-weight:600;margin:8px 0 24px;">Thông tin cửa hàng</h1>
 
 <?php if (isset($_GET['saved'])): ?><div class="alert alert-success">Đã lưu thông tin cửa hàng</div><?php endif; ?>
+<?php if (!empty($_GET['loi_anh'])): ?><div class="alert alert-error">Logo chưa được đổi: <?= e((string) $_GET['loi_anh']) ?></div><?php endif; ?>
 
 <div class="card" style="max-width:560px;">
   <form method="post" enctype="multipart/form-data">

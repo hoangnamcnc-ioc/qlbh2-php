@@ -24,6 +24,91 @@ function moGoiForm(): void
 }
 moGoiForm();
 
+// Khong trang nao nhan tham so dia chi dang mang (?q[]=1): bo di de khong gay loi kieu du lieu
+$_GET = array_filter($_GET, 'is_scalar');
+
+/**
+ * Câu báo lỗi cho người dùng đọc. Lỗi nghiệp vụ (RuntimeException tự viết) giữ nguyên lời; lỗi cơ sở dữ liệu
+ * (PDOException cũng là RuntimeException) thì đổi sang câu dễ hiểu, không để lộ câu lệnh SQL.
+ */
+function loiDeHieu(Throwable $ex): string
+{
+    if (!$ex instanceof PDOException) {
+        return $ex instanceof Error ? 'Có lỗi xảy ra, dữ liệu chưa được lưu. Vui lòng thử lại.' : $ex->getMessage();
+    }
+    error_log((string) $ex);
+    $m = $ex->getMessage();
+    $cot = preg_match("/for column '([^']+)'/", $m, $t) ? $t[1] : '';
+    $ten = ['name' => 'Tên', 'full_name' => 'Họ tên', 'phone' => 'Số điện thoại', 'code' => 'Mã', 'sku' => 'Mã SKU', 'barcode' => 'Mã vạch', 'unit' => 'Đơn vị tính',
+        'note' => 'Ghi chú', 'address' => 'Địa chỉ', 'email' => 'Email', 'reason' => 'Lý do', 'description' => 'Diễn giải', 'recipient_name' => 'Tên người nhận',
+        'lot_number' => 'Số lô', 'reference_no' => 'Số chứng từ', 'tax_code' => 'Mã số thuế', 'quantity' => 'Số lượng', 'qty' => 'Số lượng', 'amount' => 'Số tiền',
+        'cost_price' => 'Giá vốn', 'sell_price' => 'Giá bán', 'opening_cash' => 'Tiền đầu ca', 'hourly_wage' => 'Lương giờ', 'rate_percent' => 'Phần trăm',
+        'min_spend' => 'Mức chi tiêu', 'points_required' => 'Số điểm', 'duration_months' => 'Số tháng', 'discount_value' => 'Mức giảm', 'work_date' => 'Ngày',
+        'entry_date' => 'Ngày', 'count_date' => 'Ngày', 'invoice_date' => 'Ngày hóa đơn', 'due_date' => 'Hạn trả', 'expiry_date' => 'Hạn dùng'][$cot] ?? '';
+    $o = $ten !== '' ? 'Ô "' . $ten . '"' : 'Có ô';
+    return match ((int) ($ex->errorInfo[1] ?? 0)) {
+        1406 => $o . ' nhập quá dài, vui lòng rút ngắn rồi lưu lại.',
+        1264, 1690 => $o . ' có số quá lớn hoặc không hợp lệ, vui lòng kiểm tra lại (có thể máy quét đã quét mã vạch vào ô số).',
+        1292, 1366, 1411 => $o . ' có ngày giờ hoặc số không hợp lệ, vui lòng kiểm tra lại.',
+        1062 => 'Dữ liệu bị trùng với mục đã có, vui lòng kiểm tra lại.',
+        1451, 1452 => 'Mục này đang được dùng ở nơi khác hoặc không còn tồn tại, vui lòng tải lại trang.',
+        1205, 1213 => 'Hệ thống đang bận xử lý thao tác khác, vui lòng thử lại sau vài giây.',
+        default => 'Có lỗi khi lưu dữ liệu, vui lòng thử lại.',
+    };
+}
+
+/** Lỗi không trang nào bắt: thay trang trắng bằng lời giải thích và nút quay lại (trình duyệt giữ nguyên dữ liệu đã nhập). */
+function trangLoiChung(Throwable $ex): void
+{
+    if (!$ex instanceof PDOException) error_log((string) $ex);
+    $loi = loiDeHieu($ex);
+    if (!$ex instanceof PDOException) $loi = 'Có lỗi xảy ra, vui lòng thử lại.';
+    if (PHP_SAPI === 'cli') { fwrite(STDERR, $ex . "\n"); exit(1); }
+    while (ob_get_level() > 0) ob_end_clean();
+    $maLoi = $ex instanceof PDOException && in_array((int) ($ex->errorInfo[1] ?? 0), [1406, 1264, 1690, 1292, 1366, 1411, 1062], true) ? 422 : 500;
+    trangBaoLoi($loi, $maLoi);
+}
+
+/** Trang báo lỗi dùng chung (hoặc JSON nếu do script gọi). Bấm quay lại thì inc_form.php điền lại dữ liệu vừa nhập. */
+function trangBaoLoi(string $loi, int $maLoi): never
+{
+    if (!headers_sent()) http_response_code($maLoi);
+    $json = str_contains($_SERVER['CONTENT_TYPE'] ?? '', 'json') || ($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '') === 'empty';
+    foreach (headers_list() as $h) if (stripos($h, 'content-type: application/json') === 0) $json = true;
+    if ($json) {
+        if (!headers_sent()) header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => false, 'error' => $loi], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if (!headers_sent()) header('Content-Type: text/html; charset=utf-8');
+    echo '<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chưa thực hiện được</title></head>'
+        . '<body style="margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#f8fafc;color:#1e293b;"><div style="max-width:460px;margin:12vh auto 0;padding:24px;">'
+        . '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:24px;"><h1 style="font-size:20px;margin:0 0 10px;">Chưa thực hiện được</h1>'
+        . '<p style="font-size:15px;line-height:1.5;margin:0 0 18px;">' . e($loi) . '</p>'
+        . '<button type="button" onclick="try{sessionStorage.setItem(\'qlbh_form_loi\',\'1\')}catch(e){}history.back()" style="background:#2563eb;color:#fff;border:0;border-radius:6px;padding:10px 18px;font-size:15px;cursor:pointer;">← Quay lại sửa</button> '
+        . '<a href="index.php" style="margin-left:12px;font-size:14px;color:#2563eb;">Về trang chủ</a></div></div></body></html>';
+    exit;
+}
+set_exception_handler('trangLoiChung');
+
+/** Lưu 1 ảnh tải lên vào uploads/$thuMuc. Trả về [tên file, null] hoặc [null, câu báo lỗi]; [null, null] nếu không chọn ảnh. */
+function luuAnhTaiLen(?array $f, string $thuMuc, string $tienTo): array
+{
+    $ma = $f['error'] ?? UPLOAD_ERR_NO_FILE;
+    if ($ma === UPLOAD_ERR_NO_FILE) return [null, null];
+    if ($ma === UPLOAD_ERR_INI_SIZE || $ma === UPLOAD_ERR_FORM_SIZE || ($ma === UPLOAD_ERR_OK && $f['size'] > 3 * 1024 * 1024)) {
+        return [null, 'Ảnh quá lớn (tối đa 3MB), vui lòng chọn ảnh nhỏ hơn.'];
+    }
+    if ($ma !== UPLOAD_ERR_OK) return [null, 'Tải ảnh lên không thành công, vui lòng thử lại.'];
+    $ext = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][(string) mime_content_type($f['tmp_name'])] ?? null;
+    if ($ext === null) return [null, 'Tệp này không phải ảnh JPG, PNG hoặc WEBP.'];
+    $dir = __DIR__ . '/uploads/' . $thuMuc;
+    if (!is_dir($dir)) mkdir($dir, 0755, true);
+    $ten = $tienTo . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
+    if (!move_uploaded_file($f['tmp_name'], $dir . '/' . $ten)) return [null, 'Không lưu được ảnh trên máy chủ, vui lòng thử lại.'];
+    return [$ten, null];
+}
+
 function money($amount): string
 {
     return number_format((float) $amount, 0, ',', '.');
@@ -605,7 +690,8 @@ function getSetting(string $key, string $default = ''): string
 /** Doc cau hinh cua 1 tenant CU THE (dung cho trang cong khai da xac dinh tenant theo duong dan). */
 function getSettingForTenant(int $tenantId, string $key, string $default = ''): string
 {
-    static $cache = [];
+    $cache = &$GLOBALS['qlbh_cau_hinh'];   // dung chung voi setSetting() de vua luu xong la doc duoc gia tri moi
+    if (!is_array($cache)) $cache = [];
     if (!isset($cache[$tenantId])) {
         $cache[$tenantId] = [];
         $stmt = db()->prepare('SELECT setting_key, setting_value FROM store_settings WHERE tenant_id = ?');
@@ -643,6 +729,7 @@ function setSetting(string $key, string $value): void
         'INSERT INTO store_settings (tenant_id, setting_key, setting_value) VALUES (?, ?, ?)
          ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)'
     )->execute([currentTenantId(), $key, $value]);
+    if (isset($GLOBALS['qlbh_cau_hinh'][currentTenantId()])) $GLOBALS['qlbh_cau_hinh'][currentTenantId()][$key] = $value;
 }
 
 /**
@@ -1334,6 +1421,42 @@ function giaVonTheoKy(PDO $pdo, int $tenantId, string $tu, string $den): float
     );
     $gt->execute([$tu, $den, $tenantId]);
     return max(0.0, $v - (float) $gt->fetchColumn());
+}
+
+/**
+ * Số lượng nhập, xuất từng mặt hàng trong kỳ, từ mọi chứng từ làm đổi tồn kho: phiếu nhập, đơn bán (combo tách ra thành phần),
+ * khách trả, trả nhà cung cấp, xuất hủy, sản xuất, vật tư/quà tặng kèm đơn, cân bằng kiểm kho. Chuyển kho giữa các chi nhánh của
+ * cùng cửa hàng không tính. Dịch vụ không có tồn nên không có trong sổ. Trả về [product_id => ['nhap' => x, 'xuat' => y]].
+ */
+function nhapXuatTheoKy(PDO $pdo, int $tenantId, string $tu, string $den): array
+{
+    $ban = "FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN branches b ON b.id = o.branch_id JOIN products p ON p.id = oi.product_id";
+    $banDk = "WHERE o.created_at >= ? AND o.created_at < ? AND o.status NOT IN ('CANCELLED','DRAFT') AND b.tenant_id = ?";
+    $tra = "FROM order_return_items ri JOIN order_returns r ON r.id = ri.return_id JOIN orders o ON o.id = r.order_id JOIN branches b ON b.id = o.branch_id JOIN products p ON p.id = ri.product_id";
+    $traDk = "WHERE r.created_at >= ? AND r.created_at < ? AND b.tenant_id = ?";
+    $nguon = [
+        "SELECT sri.product_id AS pid, sri.quantity AS nhap, 0 AS xuat FROM stock_receipt_items sri JOIN stock_receipts sr ON sr.id = sri.receipt_id JOIN branches b ON b.id = sr.branch_id
+         WHERE sr.created_at >= ? AND sr.created_at < ? AND b.tenant_id = ?",
+        "SELECT oi.product_id, 0, oi.quantity $ban $banDk AND p.product_type = 'PRODUCT'",
+        "SELECT ci.component_product_id, 0, oi.quantity * ci.quantity $ban JOIN combo_items ci ON ci.combo_product_id = oi.product_id $banDk AND p.product_type = 'COMBO'",
+        "SELECT ri.product_id, ri.quantity, 0 $tra $traDk AND p.product_type = 'PRODUCT'",
+        "SELECT ci.component_product_id, ri.quantity * ci.quantity, 0 $tra JOIN combo_items ci ON ci.combo_product_id = ri.product_id $traDk AND p.product_type = 'COMBO'",
+        "SELECT si.product_id, 0, si.quantity FROM supplier_return_items si JOIN supplier_returns s ON s.id = si.return_id JOIN branches b ON b.id = s.branch_id
+         WHERE s.created_at >= ? AND s.created_at < ? AND b.tenant_id = ?",
+        "SELECT w.product_id, 0, w.quantity FROM stock_write_offs w WHERE w.created_at >= ? AND w.created_at < ? AND w.tenant_id = ?",
+        "SELECT sx.product_id, sx.qty, 0 FROM productions sx WHERE sx.prod_date >= ? AND sx.prod_date < ? AND sx.tenant_id = ?",
+        "SELECT pi.material_id, 0, pi.qty FROM production_items pi JOIN productions sx ON sx.id = pi.production_id WHERE sx.prod_date >= ? AND sx.prod_date < ? AND sx.tenant_id = ?",
+        "SELECT a.product_id, 0, a.qty FROM order_auto_deductions a JOIN orders o ON o.id = a.order_id JOIN branches b ON b.id = a.branch_id
+         WHERE o.created_at >= ? AND o.created_at < ? AND b.tenant_id = ? AND a.restored = 0 AND o.status NOT IN ('CANCELLED','DRAFT')",
+        "SELECT ti.product_id, GREATEST(ti.counted_qty - ti.system_qty, 0), GREATEST(ti.system_qty - ti.counted_qty, 0) FROM stock_take_items ti JOIN stock_takes t ON t.id = ti.take_id
+         JOIN branches b ON b.id = t.branch_id WHERE t.balanced_at >= ? AND t.balanced_at < ? AND b.tenant_id = ? AND t.status = 'BALANCED'",
+    ];
+    $denSau = date('Y-m-d', strtotime($den . ' +1 day'));
+    $kq = $pdo->prepare('SELECT pid, SUM(nhap) AS nhap, SUM(xuat) AS xuat FROM (' . implode("\n UNION ALL ", $nguon) . ') x GROUP BY pid');
+    $kq->execute(array_merge(...array_fill(0, count($nguon), [$tu, $denSau, $tenantId])));
+    $map = [];
+    foreach ($kq->fetchAll() as $r) $map[(int) $r['pid']] = ['nhap' => (float) $r['nhap'], 'xuat' => (float) $r['xuat']];
+    return $map;
 }
 
 // ===== Tai san co dinh, phan bo chi phi tra truoc / doanh thu nhan truoc =====

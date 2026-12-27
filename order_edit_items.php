@@ -210,7 +210,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('order_view.php?id=' . $id);
         } catch (RuntimeException $ex) {
             $pdo->rollBack();
-            $error = $ex->getMessage();
+            $error = loiDeHieu($ex);
         } catch (Throwable $ex) {
             $pdo->rollBack();
             $error = 'Không lưu được thay đổi, vui lòng thử lại.';

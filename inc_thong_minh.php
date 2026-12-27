@@ -1551,11 +1551,11 @@ function kiemTraDuLieu(PDO $pdo, int $tenantId): array
     $stmt = $pdo->prepare(
         "SELECT p.id, p.name, p.barcode, p.sku FROM products p
          WHERE $base AND (
-            EXISTS (SELECT 1 FROM products q WHERE q.tenant_id = p.tenant_id AND q.is_active = 1 AND q.id <> p.id AND LOWER(TRIM(q.name)) = LOWER(TRIM(p.name)))
-            OR (p.barcode IS NOT NULL AND p.barcode <> '' AND EXISTS (SELECT 1 FROM products q WHERE q.tenant_id = p.tenant_id AND q.is_active = 1 AND q.id <> p.id AND q.barcode = p.barcode)))
+            LOWER(TRIM(p.name)) IN (SELECT t.ten FROM (SELECT LOWER(TRIM(q.name)) AS ten FROM products q WHERE q.tenant_id = ? AND q.is_active = 1 GROUP BY LOWER(TRIM(q.name)) HAVING COUNT(*) > 1) t)
+            OR p.barcode IN (SELECT m.barcode FROM (SELECT q.barcode FROM products q WHERE q.tenant_id = ? AND q.is_active = 1 AND q.barcode <> '' GROUP BY q.barcode HAVING COUNT(*) > 1) m))
          ORDER BY p.name LIMIT 100"
     );
-    $stmt->execute([$tenantId]);
+    $stmt->execute([$tenantId, $tenantId, $tenantId]);
     $all = $stmt->fetchAll();
     $rows = array_map(static fn($r) => ['label' => $r['name'] . ' (SKU ' . $r['sku'] . ($r['barcode'] ? ', mã vạch ' . $r['barcode'] : '') . ')', 'link' => $pLink((int) $r['id'])], array_slice($all, 0, 20));
     $push('trung_sp', 'Sản phẩm trùng tên hoặc mã vạch', 'Dễ bán nhầm / tồn kho tách đôi. Gộp lại hoặc ngừng bán bản trùng.', $rows, count($all));

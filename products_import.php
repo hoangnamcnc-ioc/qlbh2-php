@@ -201,7 +201,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $previewFilename = $_FILES['file']['name'];
         } catch (Throwable $e) {
             $previewRows = null;
-            $error = $e->getMessage();
+            $error = loiDeHieu($e);
         }
     }
 }

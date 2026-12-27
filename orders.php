@@ -80,10 +80,15 @@ $totalOrders = (int) $countStmt->fetchColumn();
 
 $page = trangHienTai();
 $offset = ($page - 1) * TRANG_MAC_DINH_SO_DONG;
-$sql .= $whereSql . ' ORDER BY o.created_at DESC LIMIT ' . TRANG_MAC_DINH_SO_DONG . ' OFFSET ' . $offset;
+// Lay ma cua trang nay truoc (chi doc chi muc), roi moi doc du dong: nhieu chuc nghin don van nhanh
+$idStmt = $pdo->prepare('SELECT o.id FROM orders o JOIN branches b ON b.id = o.branch_id LEFT JOIN customers c ON c.id = o.customer_id' . $whereSql
+    . ' ORDER BY o.created_at DESC, o.id DESC LIMIT ' . TRANG_MAC_DINH_SO_DONG . ' OFFSET ' . $offset);
+$idStmt->execute($params);
+$trangIds = array_map('intval', $idStmt->fetchAll(PDO::FETCH_COLUMN)) ?: [0];
+$sql .= ' WHERE o.id IN (' . implode(',', $trangIds) . ') ORDER BY o.created_at DESC, o.id DESC';
 
 $stmt = $pdo->prepare($sql);
-$stmt->execute($params);
+$stmt->execute();
 $orders = $stmt->fetchAll();
 ?>
 

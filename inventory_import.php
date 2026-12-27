@@ -91,7 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $previewBranchId = $branchId;
         } catch (Throwable $e) {
             $previewRows = null;
-            $error = $e->getMessage();
+            $error = loiDeHieu($e);
         }
     }
 }

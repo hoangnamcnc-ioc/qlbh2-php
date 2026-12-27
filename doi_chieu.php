@@ -25,26 +25,30 @@ $debtMismatch = $stmt->fetchAll();
 // 2) Tien da thu cua don: orders.paid_amount phai bang thu - chi (so quy) gan voi don do.
 $stmt = $pdo->prepare(
     "SELECT o.id, o.code, o.status, o.paid_amount,
-            COALESCE((SELECT SUM(ce.amount) FROM cashbook_entries ce WHERE ce.order_id = o.id AND ce.type = 'RECEIPT'), 0) AS so_quy
+            COALESCE(q.tien, 0) AS so_quy
      FROM orders o JOIN branches b ON b.id = o.branch_id
+     LEFT JOIN (SELECT ce.order_id, SUM(ce.amount) AS tien FROM cashbook_entries ce JOIN branches cb ON cb.id = ce.branch_id
+                WHERE cb.tenant_id = ? AND ce.type = 'RECEIPT' AND ce.order_id IS NOT NULL GROUP BY ce.order_id) q ON q.order_id = o.id
      WHERE b.tenant_id = ? AND o.status NOT IN ('CANCELLED','DRAFT')
      HAVING ABS(o.paid_amount - so_quy) > 0.5
      ORDER BY o.id DESC LIMIT 100"
 );
-$stmt->execute([$tenantId]);
+$stmt->execute([$tenantId, $tenantId]);
 $paidMismatch = $stmt->fetchAll();
 
 // 3) Don da huy nhung so quy van con tien (thu chua duoc hoan).
 $stmt = $pdo->prepare(
     "SELECT o.id, o.code,
-            COALESCE((SELECT SUM(CASE WHEN ce.type = 'RECEIPT' THEN ce.amount ELSE -ce.amount END)
-                      FROM cashbook_entries ce WHERE ce.order_id = o.id), 0) AS so_quy
+            COALESCE(q.tien, 0) AS so_quy
      FROM orders o JOIN branches b ON b.id = o.branch_id
+     LEFT JOIN (SELECT ce.order_id, SUM(CASE WHEN ce.type = 'RECEIPT' THEN ce.amount ELSE -ce.amount END) AS tien
+                FROM cashbook_entries ce JOIN branches cb ON cb.id = ce.branch_id
+                WHERE cb.tenant_id = ? AND ce.order_id IS NOT NULL GROUP BY ce.order_id) q ON q.order_id = o.id
      WHERE b.tenant_id = ? AND o.status = 'CANCELLED'
      HAVING ABS(so_quy) > 0.5
      ORDER BY o.id DESC LIMIT 100"
 );
-$stmt->execute([$tenantId]);
+$stmt->execute([$tenantId, $tenantId]);
 $cancelMismatch = $stmt->fetchAll();
 
 // 4) Ton kho am.

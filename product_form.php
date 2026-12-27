@@ -180,7 +180,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('product_form.php?id=' . $id . '&saved=1');
         } catch (RuntimeException $ex) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            $error = $ex->getMessage();
+            $error = loiDeHieu($ex);
         } catch (PDOException $ex) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             $error = 'Không lưu được sản phẩm (có thể mã SKU/mã vạch bị trùng), vui lòng kiểm tra lại.';
@@ -219,6 +219,7 @@ require_once __DIR__ . '/inc_header.php';
 
 <?php if (!empty($success)): ?><div class="alert alert-success"><?= e($success) ?></div><?php endif; ?>
 <?php if ($error): ?><div class="alert alert-error"><?= e($error) ?></div><?php endif; ?>
+<?php if (!empty($_GET['loi_anh'])): ?><div class="alert alert-error">Ảnh chưa được thêm: <?= e((string) $_GET['loi_anh']) ?></div><?php endif; ?>
 
 <?php if ($product): ?>
 <div class="card" style="max-width:640px;margin-bottom:16px;">

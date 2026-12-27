@@ -540,7 +540,7 @@ try {
     echo json_encode($okResponse);
 } catch (RuntimeException $ex) {
     if ($pdo->inTransaction()) $pdo->rollBack();
-    echo json_encode(['error' => $ex->getMessage()]);
+    echo json_encode(['error' => loiDeHieu($ex)]);
 } catch (Throwable $ex) {
     if ($pdo->inTransaction()) $pdo->rollBack();
     http_response_code(500);

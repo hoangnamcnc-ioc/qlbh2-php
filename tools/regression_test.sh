@@ -718,6 +718,12 @@ RG=$(cd "$W" && curl -s -L -b $CJ -c $CJ --data-urlencode "qlbh_goi@goi.txt" $A/
 eq "phieu nhap 400 dong gui goi: ghi du 400.000d" "1" "$([ "$(echo "$RG" | grep -c '400\.000')" -ge 1 ] && echo 1 || echo 0)"
 eq "goi thieu ma CSRF bi tu choi" "403" "$(curl -s -o /dev/null -w '%{http_code}' -b $CJ -c $CJ --data-urlencode 'qlbh_goi=[["supplier_id","1"]]' $A/stock_receipt_form.php)"
 
+LD=$(python -c "print('9'*90)")
+curl -s -b $CJ -c $CJ -o "$W/dai.html" --data-urlencode csrf="$(tk $A/customer_form.php $CJ)" -d "name=Khach+dai&phone=$LD" $A/customer_form.php
+eq "nhap qua dai: khong trang trang, khong lo cau SQL" "1|0" "$([ -s "$W/dai.html" ] && echo 1 || echo 0)|$(grep -c 'SQLSTATE' "$W/dai.html")"
+curl -s -b $CJ -c $CJ -o "$W/dai2.html" --data-urlencode csrf="$(tk $A/product_form.php $CJ)" --data-urlencode "name=SP so lon" -d "sku=SOLON$RANDOM&sell_price=99999999999999999&product_type=PRODUCT&is_active=1" $A/product_form.php
+eq "gia qua lon: khong lo cau SQL" "0" "$(grep -c 'SQLSTATE' "$W/dai2.html")"
+
 echo "== 7. Doi chieu so lieu sau toan bo kich ban"
 DC=$(curl -s -b $CJ $A/doi_chieu.php)
 eq "trang doi chieu mo duoc va khong bao lech" "1" "$(echo "$DC" | grep -c 'Không phát hiện chỗ nào lệch')"

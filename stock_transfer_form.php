@@ -112,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 redirect('stock_transfer_view.php?id=' . $transferId);
             } catch (RuntimeException $ex) {
                 $pdo->rollBack();
-                $error = $ex->getMessage();
+                $error = loiDeHieu($ex);
             } catch (Throwable $ex) {
                 $pdo->rollBack();
                 $error = 'Không thể tạo phiếu chuyển hàng, vui lòng thử lại';

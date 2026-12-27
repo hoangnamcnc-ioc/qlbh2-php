@@ -464,14 +464,17 @@ function csrfToken(): string
 
 function checkCsrf(): void
 {
-    $token = $_POST['csrf'] ?? '';
+    // Tep gui len vuot post_max_size thi PHP bo ca $_POST: bao dung ly do, khong bao nham la het phien
+    if (!$_POST && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0 && str_contains($_SERVER['CONTENT_TYPE'] ?? '', 'multipart/form-data')) {
+        trangBaoLoi('Tệp gửi lên quá lớn, máy chủ không nhận được. Vui lòng chọn tệp nhỏ hơn.', 413);
+    }
+    $token = (string) ($_POST['csrf'] ?? '');
     // hash_equals('', '') tra ve true (2 chuoi rong bang nhau) - neu khong co phien nao
     // (chua tung goi csrfToken() de sinh $_SESSION['csrf']) va request cung khong gui csrf,
     // ca 2 ve deu la chuoi rong va se "khop" mot cach sai lech, vo hieu hoa hoan toan kiem
     // tra CSRF cho cac trang cong khai khong bat buoc dang nhap truoc. Phai bat buoc session
     // da co token that (khong rong) truoc khi so sanh.
     if (empty($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], $token)) {
-        http_response_code(403);
-        exit('Phiên làm việc không hợp lệ, vui lòng tải lại trang và thử lại.');
+        trangBaoLoi('Phiên làm việc không hợp lệ hoặc đã hết hạn. Bấm quay lại rồi lưu lần nữa, dữ liệu vừa nhập vẫn còn.', 403);
     }
 }

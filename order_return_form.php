@@ -231,7 +231,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 redirect('order_returns.php?created=' . $code);
             } catch (RuntimeException $ex) {
                 $pdo->rollBack();
-                $error = $ex->getMessage();
+                $error = loiDeHieu($ex);
             }
         }
     }

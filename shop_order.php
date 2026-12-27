@@ -174,7 +174,7 @@ try {
     redirect('shop.php?' . $shopQ . 'ok=1&code=' . urlencode($code));
 } catch (RuntimeException $ex) {
     $pdo->rollBack();
-    redirect('shop.php?' . $shopQ . 'err=' . urlencode($ex->getMessage()));
+    redirect('shop.php?' . $shopQ . 'err=' . urlencode(loiDeHieu($ex)));
 } catch (Throwable $ex) {
     $pdo->rollBack();
     redirect('shop.php?' . $shopQ . 'err=' . urlencode('Không thể đặt hàng lúc này, vui lòng thử lại.'));

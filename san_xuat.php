@@ -127,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     redirect('san_xuat.php?tab=history&ok=' . urlencode("Đã sản xuất $qty {$fin['name']}, giá thành " . number_format($unitCost, 0, ',', '.') . ' đ/đơn vị.'));
                 } catch (Throwable $ex) {
                     $pdo->rollBack();
-                    $error = $ex instanceof RuntimeException ? $ex->getMessage() : 'Không lưu được phiếu sản xuất, thử lại.';
+                    $error = $ex instanceof RuntimeException ? loiDeHieu($ex) : 'Không lưu được phiếu sản xuất, thử lại.';
                 }
             }
         }

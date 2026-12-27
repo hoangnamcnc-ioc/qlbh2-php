@@ -41,7 +41,9 @@ $formLoi = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !empty($error);
 
   function traLai() {
     var s = null;
-    try { s = JSON.parse(sessionStorage.getItem(KHOA) || 'null'); sessionStorage.removeItem(KHOA); } catch (e) { return; }
+    try { s = JSON.parse(sessionStorage.getItem(KHOA) || 'null'); sessionStorage.removeItem(KHOA);
+      if (sessionStorage.getItem('qlbh_form_loi')) { sessionStorage.removeItem('qlbh_form_loi'); LOI = true; }   // vua bam Quay lai tu trang bao loi chung
+    } catch (e) { return; }
     if (!LOI || !s || s.trang !== location.pathname) return;
     var ds = formPost(), f = ds[s.vt];
     if (!f || dauHieu(f) !== s.dh) {
@@ -114,6 +116,35 @@ $formLoi = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !empty($error);
     var x = document.activeElement;
     if (x && x.tagName === 'INPUT' && x.type === 'number') x.blur();
   }, { passive: true, capture: true });
+
+  // ---- Gioi han o nhap: quet nham ma vach (13 so) vao o tien / so luong thi trinh duyet bao ngay, khong gui di ----
+  var DAI = { phone: 50, contact_phone: 50, unit: 50, sku: 100, barcode: 100, lot_number: 100, reference_no: 100, name: 255, full_name: 255, recipient_name: 255, address: 255, note: 255, reason: 255, description: 255 };
+  document.addEventListener('focusin', function (e) {
+    var x = e.target, t = (x.name || (x.dataset && x.dataset.f) || '').replace(/\[.*$/, '');
+    if (x.tagName === 'INPUT' && x.type === 'number' && !x.max) x.max = /qty|quantity|stock|points|months|days/i.test(t) ? 9999999 : 99999999999;
+    if (/^(INPUT|TEXTAREA)$/.test(x.tagName) && x.maxLength < 0 && DAI[t] && (x.tagName === 'TEXTAREA' || x.type === 'text' || x.type === 'tel')) x.maxLength = DAI[t];
+  });
+
+  // ---- Anh chup bang dien thoai thuong 4-8MB: thu nho ngay tren may truoc khi gui (canh dai toi da 1600px) ----
+  document.addEventListener('change', function (e) {
+    var x = e.target, f = x.type === 'file' && x.name && /image/.test(x.accept || '') && x.files[0];
+    if (!f || f.size < 1200 * 1024 || !/^image\/(jpeg|png|webp)$/.test(f.type) || !window.createImageBitmap || !window.DataTransfer) return;
+    x.qlbhCho = createImageBitmap(f, { imageOrientation: 'from-image' }).then(function (b) {
+      var k = Math.min(1, 1600 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+      c.width = Math.round(b.width * k); c.height = Math.round(b.height * k);
+      var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height);
+      return new Promise(function (r) { c.toBlob(r, 'image/jpeg', 0.86); });
+    }).then(function (m) {
+      if (m && m.size < f.size && x.files[0] === f) { var d = new DataTransfer(); d.items.add(new File([m], f.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' })); x.files = d.files; }
+    }).catch(function () { /* khong doc duoc: gui nguyen ban, may chu se bao */ }).then(function () { x.qlbhCho = null; });
+  });
+  document.addEventListener('submit', function (e) {
+    var cho = Array.prototype.map.call(e.target.elements, function (x) { return x.qlbhCho; }).filter(Boolean);
+    if (!cho.length) return;
+    e.preventDefault(); e.stopImmediatePropagation();   // dang thu nho: doi xong roi tu gui
+    var f = e.target, nut = e.submitter;
+    Promise.all(cho).then(function () { f.requestSubmit(nut || undefined); });
+  }, true);
 
   // ---- Gan nhan voi o nhap dung ngay sau no ----
   var so = 0, CHON = 'input:not([type=hidden]),select,textarea';

@@ -52,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = 'Đã ghi nhận ' . money($applied) . ' vào đơn ' . $o['code'] . ($applied < (float) $tx['amount'] ? ' (phần dư ' . money((float) $tx['amount'] - $applied) . ' không ghi vào đơn).' : '.');
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            $error = $e instanceof RuntimeException ? $e->getMessage() : 'Không gán được giao dịch, vui lòng thử lại.';
+            $error = $e instanceof RuntimeException ? loiDeHieu($e) : 'Không gán được giao dịch, vui lòng thử lại.';
         }
     } elseif ($action === 'ignore') {
         $pdo->prepare("UPDATE bank_transactions SET status = 'IGNORED' WHERE id = ? AND tenant_id = ? AND status = 'UNMATCHED'")->execute([(int) ($_POST['tx'] ?? 0), $tenantId]);

@@ -268,7 +268,8 @@ CREATE TABLE IF NOT EXISTS orders (
   FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL,
   FOREIGN KEY (sold_by_id) REFERENCES users(id),
   FOREIGN KEY (channel_id) REFERENCES sales_channels(id) ON DELETE SET NULL,
-  FOREIGN KEY (source_id) REFERENCES order_sources(id) ON DELETE SET NULL
+  FOREIGN KEY (source_id) REFERENCES order_sources(id) ON DELETE SET NULL,
+  KEY idx_orders_branch_ngay (branch_id, created_at, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS order_items (
@@ -1336,3 +1337,9 @@ CREATE TABLE IF NOT EXISTS tenant_backup_downloads (
   expires_at DATETIME NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Chi muc cho so quy (may chu dang chay: tools/migrate_chi_muc.php)
+ALTER TABLE cashbook_entries
+  ADD INDEX idx_cashbook_branch_ngay (branch_id, created_at),
+  ADD INDEX idx_cashbook_order (order_id),
+  ADD INDEX idx_cashbook_receipt (receipt_id);
