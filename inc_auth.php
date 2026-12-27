@@ -477,4 +477,5 @@ function checkCsrf(): void
     if (empty($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], $token)) {
         trangBaoLoi('Phiên làm việc không hợp lệ hoặc đã hết hạn. Bấm quay lại rồi lưu lần nữa, dữ liệu vừa nhập vẫn còn.', 403);
     }
+    batKiemTraChat();
 }

@@ -11,6 +11,7 @@ if (empty($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], $input['csrf'] ?
     echo json_encode(['error' => 'Phiên làm việc không hợp lệ, vui lòng tải lại trang.']);
     exit;
 }
+batKiemTraChat();
 
 // Chong bam dup / gui lai: phien PHP khoa tuan tu cac request cung phien, nen khoa nay da tao don
 // thanh cong roi thi tra lai dung don cu thay vi tao them don thu hai.

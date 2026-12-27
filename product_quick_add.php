@@ -23,6 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 if (empty($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], (string) ($_POST['csrf'] ?? ''))) {
     traLoi(['error' => 'Phiên làm việc không hợp lệ, vui lòng tải lại trang.'], 403);
 }
+batKiemTraChat();
 
 $pdo = db();
 $tenantId = currentTenantId();

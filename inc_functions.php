@@ -28,6 +28,15 @@ moGoiForm();
 $_GET = array_filter($_GET, 'is_scalar');
 
 /**
+ * Bat che do kiem tra chat cua MySQL cho lan luu nay: gia tri qua dai/qua lon thi bao loi (loiDeHieu), khong am tham cat cut roi luu.
+ * May chu that mac dinh khong bat. Goi sau khi kiem tra CSRF; webhook ngan hang va tac vu cron khong goi de khong lo khoan nao.
+ */
+function batKiemTraChat(): void
+{
+    db()->exec("SET SESSION sql_mode = 'STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION'");
+}
+
+/**
  * Câu báo lỗi cho người dùng đọc. Lỗi nghiệp vụ (RuntimeException tự viết) giữ nguyên lời; lỗi cơ sở dữ liệu
  * (PDOException cũng là RuntimeException) thì đổi sang câu dễ hiểu, không để lộ câu lệnh SQL.
  */

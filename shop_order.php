@@ -8,6 +8,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') redirect('shop.php');
 if (empty($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], $_POST['csrf'] ?? '')) {
     redirect('shop.php?' . $shopQ . 'err=' . urlencode('Phiên làm việc đã hết hạn, vui lòng tải lại trang và thử lại.'));
 }
+batKiemTraChat();
 
 $pdo = db();
 // Cua hang nhan don: theo slug gui kem tu shop.php (rong = cua hang #1).

@@ -11,6 +11,7 @@ if (empty($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], $input['csrf'] ?
     echo json_encode(['error' => 'Phiên làm việc không hợp lệ, vui lòng tải lại trang.']);
     exit;
 }
+batKiemTraChat();
 
 $customerId = (int) ($input['customer_id'] ?? 0);
 $giftId = (int) ($input['gift_id'] ?? 0);
