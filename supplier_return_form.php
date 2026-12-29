@@ -18,7 +18,7 @@ if ($q !== '') {
     // Loc theo tenant qua JOIN branches - phieu nhap cua tenant khac coi nhu khong ton tai,
     // tranh doan ma phieu de xem/tao tra hang gia mao anh huong ton kho/cong no tenant khac.
     $stmt = $pdo->prepare(
-        'SELECT sr.*, s.name AS supplier_name FROM stock_receipts sr
+        'SELECT sr.*, s.name AS supplier_name, s.debt AS supplier_debt FROM stock_receipts sr
          JOIN branches b ON b.id = sr.branch_id
          LEFT JOIN suppliers s ON s.id = sr.supplier_id
          WHERE sr.code = ? AND b.tenant_id = ?'
@@ -146,8 +146,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $itemStmt->execute([$returnId, $productId, $variantId, $qty, $unitPrice, $lineTotal]);
                 }
 
-                // Giảm công nợ phải trả NCC tương ứng giá trị hàng trả lại
-                $pdo->prepare('UPDATE suppliers SET debt = GREATEST(0, debt - ?) WHERE id = ?')
+                // Giảm công nợ phải trả NCC tương ứng giá trị hàng trả lại; vượt quá số đang nợ thì thành số âm: NCC còn phải trả lại tiền.
+                $pdo->prepare('UPDATE suppliers SET debt = debt - ? WHERE id = ?')
                     ->execute([$refundTotal, $receiptRow['supplier_id']]);
                 // Phieu da tra du tien roi moi tra hang: phan du bu vao cac phieu con no khac cua cung NCC.
                 truNoVaoPhieuNhap($pdo, (int) $receiptRow['supplier_id']);
@@ -186,7 +186,8 @@ require_once __DIR__ . '/inc_header.php';
   <h2 style="font-size:16px;font-weight:600;margin:0 0 4px;">
     Phiếu nhập gốc: <span style="font-family:monospace;"><?= e($receipt['code']) ?></span>
   </h2>
-  <p class="muted" style="margin:0 0 16px;">Nhà cung cấp: <?= e($receipt['supplier_name']) ?></p>
+  <p class="muted" style="margin:0 0 4px;">Nhà cung cấp: <?= e($receipt['supplier_name']) ?></p>
+  <p class="muted" style="margin:0 0 16px;font-size:13px;"><?= $receipt['supplier_debt'] > 0 ? 'Tiền hàng trả trừ vào số đang nợ nhà cung cấp (' . money($receipt['supplier_debt']) . '). Phần vượt quá là tiền nhà cung cấp phải trả lại' : 'Cửa hàng không còn nợ nhà cung cấp này nên tiền hàng trả là tiền nhà cung cấp phải trả lại' ?>: tự trừ vào lần nhập sau, hoặc ghi nhận ở trang nhà cung cấp khi nhận được tiền.</p>
 
   <form method="post">
     <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">

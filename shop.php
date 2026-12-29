@@ -42,10 +42,10 @@ if (isset($_GET['ok']) && !empty($_GET['code'])) {
     $bank = getSettingForTenant($shopTenantId, 'bank_code', '');
     $acc = getSettingForTenant($shopTenantId, 'bank_account', '');
     if ($bank !== '' && $acc !== '') {
-        $st = $pdo->prepare('SELECT o.code, o.total_amount, o.paid_amount, o.status FROM orders o JOIN branches b ON b.id = o.branch_id WHERE o.code = ? AND b.tenant_id = ?');
+        $st = $pdo->prepare('SELECT o.code, o.status, ' . sqlConPhaiThu() . ' AS con FROM orders o JOIN branches b ON b.id = o.branch_id WHERE o.code = ? AND b.tenant_id = ?');
         $st->execute([strtoupper(trim((string) $_GET['code'])), $shopTenantId]);
         $ord = $st->fetch();
-        $owe = $ord ? (float) $ord['total_amount'] - (float) $ord['paid_amount'] : 0;
+        $owe = $ord ? (float) $ord['con'] : 0;
         if ($ord && $ord['status'] !== 'CANCELLED' && $owe > 0) {
             $accName = getSettingForTenant($shopTenantId, 'bank_account_name', '');
             $payQr = ['url' => vietQrUrl($bank, $acc, $accName, $owe, $ord['code']), 'amount' => $owe, 'code' => $ord['code'],

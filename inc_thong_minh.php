@@ -1180,6 +1180,12 @@ function banTinSang(PDO $pdo, int $tenantId, int $branchId): array
     $tuanTruoc = doanhThuThuan($pdo, $tenantId, $branchId, $fmt($ld, ' 00:00:00'), $fmt($ld, ' 23:59:59'));
 
     $viec = [];
+    require_once __DIR__ . '/inc_so_ke_toan.php';
+    foreach (viecThueSapDenHan($pdo, $tenantId) as $h) {
+        $con = (int) round((strtotime($h['han']) - strtotime('today')) / 86400);
+        $viec[] = [$h['ten'], ($con < 0 ? 'quá hạn ' . -$con . ' ngày' : ($con ? 'còn ' . $con . ' ngày' : 'hôm nay là hạn cuối')) . ' (' . date('d/m/Y', strtotime($h['han'])) . '), xong thì bấm "Đã nộp" để thôi nhắc', 'accounting.php#han-nop'];
+    }
+    $soThue = count($viec);
     $bid = $branchId ?: (int) $pdo->query('SELECT id FROM branches WHERE tenant_id = ' . (int) $tenantId . ' ORDER BY id LIMIT 1')->fetchColumn();
     if ($bid) {
         $need = array_values(array_filter(duBaoNhapHang($pdo, $tenantId, $bid, 7), static fn($r) => $r['goi_y'] > 0));
@@ -1204,7 +1210,7 @@ function banTinSang(PDO $pdo, int $tenantId, int $branchId): array
     if ((int) $k['n'] > 0) {
         $viec[] = ['Thu nợ khách: ' . (int) $k['n'] . ' khách đang nợ', 'Tổng ' . money($k['t']), 'customer_debt_reminders.php'];
     }
-    return ['hom_qua' => $homQua, 'tuan_truoc' => $tuanTruoc, 'viec' => array_slice($viec, 0, 4), 'thang' => duBaoThang($pdo, $tenantId, $branchId), 'nhip' => nhipBanHomNay($pdo, $tenantId, $branchId)];
+    return ['hom_qua' => $homQua, 'tuan_truoc' => $tuanTruoc, 'viec' => array_slice($viec, 0, 4 + $soThue), 'thang' => duBaoThang($pdo, $tenantId, $branchId), 'nhip' => nhipBanHomNay($pdo, $tenantId, $branchId)];
 }
 
 // ======================================================================================================
@@ -1315,7 +1321,8 @@ function xepHangDoiNo(PDO $pdo, int $tenantId, string $storeName = ''): array
 {
     $stmt = $pdo->prepare(
         "SELECT c.id, c.name, c.phone, c.debt,
-                (SELECT COUNT(*) FROM customer_debt_entries e WHERE e.customer_id = c.id AND e.amount < 0) AS so_lan_tra,
+                (SELECT COUNT(DISTINCT IF(e.note LIKE '%phiếu %', SUBSTRING_INDEX(e.note, 'phiếu ', -1), e.id)) FROM customer_debt_entries e
+                    WHERE e.customer_id = c.id AND e.amount < 0 AND (e.note LIKE 'Thu nợ%' OR e.note LIKE 'Thu hộ COD%')) AS so_lan_tra,
                 (SELECT MAX(o.created_at) FROM orders o WHERE o.customer_id = c.id AND o.status NOT IN ('CANCELLED','DRAFT')) AS mua_cuoi,
                 (SELECT COALESCE(SUM(o.total_amount), 0) / 3 FROM orders o WHERE o.customer_id = c.id AND o.status NOT IN ('CANCELLED','DRAFT')
                     AND o.created_at >= DATE_SUB(NOW(), INTERVAL 90 DAY)) AS mua_thang

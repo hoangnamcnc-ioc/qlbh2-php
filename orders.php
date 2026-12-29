@@ -160,7 +160,8 @@ $exportQuery = http_build_query(array_filter([
           <td class="muted"><?= e($o['channel_name'] ?: 'Trực tiếp') ?></td>
           <td><span class="badge badge-gray"><?= e($statusLabels[$o['status']] ?? $o['status']) ?></span></td>
           <td>
-            <?php if ($o['payment_status'] === 'PAID'): ?><span class="badge badge-green"><?= e($paymentStatusLabels['PAID']) ?></span>
+            <?php if ($o['status'] === 'CANCELLED'): ?><span class="muted">—</span>
+            <?php elseif ($o['payment_status'] === 'PAID'): ?><span class="badge badge-green"><?= e($paymentStatusLabels['PAID']) ?></span>
             <?php elseif ($o['payment_status'] === 'PARTIAL'): ?><span class="badge badge-red"><?= e($paymentStatusLabels['PARTIAL']) ?></span>
             <?php else: ?><span class="badge badge-red"><?= e($paymentStatusLabels['UNPAID']) ?></span><?php endif; ?>
           </td>

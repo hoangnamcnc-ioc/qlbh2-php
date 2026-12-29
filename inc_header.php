@@ -296,6 +296,7 @@ if ($isManagerUp) {
   .alert-success { background: #f0fdf4; border: 1px solid #bbf7d0; color: #15803d; }
   .alert-warning { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+  td .badge { white-space: nowrap; }
   .badge-green { background: #d1fae5; color: #047857; }
   .badge-red { background: #fee2e2; color: #b91c1c; }
   .badge-gray { background: #f1f5f9; color: #475569; }

@@ -47,13 +47,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $order = $lock->fetch();
             $oldTotal = (float) $order['total_amount'];
             $newTotal = tongDonSauKhiSua($order, (float) $order['sub_total'], $discount);
-            $paid = (float) $order['paid_amount'];
-            if ($newTotal < $paid) {
-                throw new RuntimeException('Chiết khấu mới làm tổng đơn (' . money($newTotal) . ') thấp hơn số tiền đã thu (' . money($paid) . '). Hãy tạo phiếu trả hàng/hoàn tiền thay vì tăng chiết khấu.');
+            $st = $pdo->prepare('SELECT ' . sqlDaTruVaoDon() . ' FROM orders o WHERE o.id = ?');
+            $st->execute([$id]);
+            $daTru = (float) $st->fetchColumn();
+            if ($newTotal < $daTru - 0.005) {
+                throw new RuntimeException('Chiết khấu mới làm tổng đơn (' . money($newTotal) . ') thấp hơn số tiền đã thu và hàng đã trả lại (' . money($daTru) . '). Hãy tạo phiếu trả hàng/hoàn tiền thay vì tăng chiết khấu.');
             }
-            $payStatus = $paid >= $newTotal && $newTotal > 0 ? 'PAID' : ($paid > 0 ? 'PARTIAL' : 'UNPAID');
-            $pdo->prepare('UPDATE orders SET note = ?, discount = ?, total_amount = ?, payment_status = ?, tags = ?, channel_id = ?, source_id = ?, external_order_code = ? WHERE id = ?')
-                ->execute([$note, $discount, $newTotal, $payStatus, $tags, $channelId, $sourceId, $externalCode, $id]);
+            $pdo->prepare('UPDATE orders SET note = ?, discount = ?, total_amount = ?, tags = ?, channel_id = ?, source_id = ?, external_order_code = ? WHERE id = ?')
+                ->execute([$note, $discount, $newTotal, $tags, $channelId, $sourceId, $externalCode, $id]);
+            capNhatTrangThaiThanhToan($pdo, $id);
 
             // Don da ghi no vao cong no khach: no cua don tang/giam dung bang phan tong tien thay doi
             // (khong giam qua so no con lai cua don).
@@ -62,12 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $hasDebtTracking = (int) $pdo->query('SELECT COUNT(*) FROM customer_debt_entries WHERE order_id = ' . (int) $id)->fetchColumn() > 0;
                 $delta = $newTotal - $oldTotal;
                 if ($hasDebtTracking && $delta != 0) {
-                    $delta = $delta < 0 ? -min($orderDebt, -$delta) : $delta;
-                    if ($delta != 0) {
-                        $pdo->prepare('UPDATE customers SET debt = GREATEST(0, debt + ?) WHERE id = ?')->execute([$delta, $order['customer_id']]);
-                        $pdo->prepare('INSERT INTO customer_debt_entries (customer_id, order_id, amount, note, created_by_id) VALUES (?,?,?,?,?)')
-                            ->execute([$order['customer_id'], $id, $delta, 'Điều chỉnh chiết khấu đơn ' . $order['code'], currentUser()['id']]);
-                    }
+                    ghiNoKhach($pdo, (int) $order['customer_id'], $id, $delta < 0 ? -min($orderDebt, -$delta) : $delta, 'Điều chỉnh chiết khấu đơn ' . $order['code'], (int) currentUser()['id']);
                 }
             }
 

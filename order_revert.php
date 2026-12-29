@@ -33,7 +33,7 @@ if ($order) {
 
             if ($order['status'] === 'COMPLETED') {
                 // Hoàn tác các tác dụng phụ đã áp dụng lúc đơn được đánh dấu Hoàn thành:
-                // xóa phiếu bảo hành đã tự động tạo cho đơn này, trừ lại điểm tích lũy đã cộng.
+                // xóa phiếu bảo hành đã tự động tạo cho đơn này, trừ lại điểm tích lũy đã cộng, bỏ phần nợ ghi lúc hoàn thành.
                 $pdo->prepare(
                     'DELETE wc FROM warranty_cards wc JOIN order_items oi ON oi.id = wc.order_item_id WHERE oi.order_id = ?'
                 )->execute([$orderId]);
@@ -44,6 +44,9 @@ if ($order) {
                         $pdo->prepare('UPDATE customers SET loyalty_points = GREATEST(0, loyalty_points - ?) WHERE id = ?')
                             ->execute([$points, $order['customer_id']]);
                     }
+                    $noLucXong = $pdo->prepare('SELECT COALESCE(SUM(amount), 0) FROM customer_debt_entries WHERE order_id = ? AND note IN (?, ?)');
+                    $noLucXong->execute([$orderId, NO_KHI_HOAN_THANH, BO_NO_KHI_LUI]);
+                    ghiNoKhach($pdo, (int) $order['customer_id'], $orderId, -min(max(0.0, (float) $noLucXong->fetchColumn()), congNoConLaiCuaDon($pdo, $orderId)), BO_NO_KHI_LUI, (int) $currentUser['id']);
                 }
             }
 

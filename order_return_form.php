@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/inc_auth.php';
 require_once __DIR__ . '/inc_functions.php';
+require_once __DIR__ . '/inc_cong_no.php';
 $currentUser = requireLogin();
 
 $pdo = db();
@@ -83,6 +84,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$hasQty) {
             $error = 'Vui lòng nhập số lượng trả cho ít nhất 1 sản phẩm';
         } else {
+            // Tien khach da tra no truc tiep phai nam trong don truoc khi tinh phan hoan lai.
+            if ($orderRow['customer_id']) canDoiNoKhach($pdo, (int) $tenantId, (int) $orderRow['customer_id']);
             try {
                 $pdo->beginTransaction();
 
@@ -93,6 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$orderRow || $orderRow['status'] !== 'COMPLETED') {
                     throw new RuntimeException('Đơn vừa đổi trạng thái, không tạo trả hàng được nữa');
                 }
+                $conThu = conPhaiThuCuaDon($pdo, $orderId);   // khach con thieu bao nhieu truoc khi tra hang
 
                 $refundTotal = 0.0;
                 $lineData = [];
@@ -193,19 +197,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 if ($refundTotal > 0) {
-                    // Hoàn tiền thật sự = phần khách ĐÃ TRẢ cho phần hàng này. Phần khách còn nợ
-                    // (chưa thanh toán) thì trừ vào công nợ của đơn thay vì chi tiền mặt ra.
-                    $debtReduce = 0.0;
+                    // Khách còn thiếu tiền đơn này thì hàng trả lại trừ vào số thiếu trước, phần vượt quá mới chi tiền
+                    // hoàn thật (tối đa bằng số khách đã trả).
+                    $truSoThieu = min($refundTotal, $conThu);
                     if ($orderRow['customer_id']) {
-                        $debtReduce = min($refundTotal, congNoConLaiCuaDon($pdo, $orderId));
-                        if ($debtReduce > 0) {
-                            $pdo->prepare('UPDATE customers SET debt = GREATEST(0, debt - ?) WHERE id = ?')
-                                ->execute([$debtReduce, $orderRow['customer_id']]);
-                            $pdo->prepare('INSERT INTO customer_debt_entries (customer_id, order_id, amount, note, created_by_id) VALUES (?,?,?,?,?)')
-                                ->execute([$orderRow['customer_id'], $orderId, -$debtReduce, 'Trả hàng ' . $code . ' - trừ vào công nợ', $currentUser['id']]);
-                        }
+                        ghiNoKhach($pdo, (int) $orderRow['customer_id'], $orderId, -min($truSoThieu, congNoConLaiCuaDon($pdo, $orderId)), 'Trả hàng ' . $code . ' - trừ vào công nợ', (int) $currentUser['id']);
                     }
-                    $cashRefund = $refundTotal - $debtReduce;
+                    $cashRefund = $refundTotal - $truSoThieu;
                     foreach (soTienDaThuRongTheoPhuongThuc($pdo, $orderId, true) as $method => $net) {
                         if ($cashRefund <= 0) break;
                         $amountForMethod = min($cashRefund, $net);
@@ -225,6 +223,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
 
+                capNhatTrangThaiThanhToan($pdo, $orderId);
                 logActivity('ORDER_RETURN', "$code, order_id=$orderId refund=$refundTotal" . ($reason ? " reason=$reason" : ''));
                 $pdo->commit();
                 redirect('order_returns.php?created=' . $code);
@@ -259,7 +258,12 @@ require_once __DIR__ . '/inc_header.php';
   <h2 style="font-size:16px;font-weight:600;margin:0 0 4px;">
     Đơn gốc: <span style="font-family:monospace;"><?= e($order['code']) ?></span>
   </h2>
-  <p class="muted" style="margin:0 0 16px;">Khách hàng: <?= e($order['customer_name'] ?: 'Khách lẻ') ?></p>
+  <p class="muted" style="margin:0 0 4px;">Khách hàng: <?= e($order['customer_name'] ?: 'Khách lẻ') ?></p>
+  <?php $conThieu = conPhaiThuCuaDon($pdo, (int) $order['id']); if ($order['status'] === 'COMPLETED'): ?>
+  <p class="muted" style="margin:0 0 16px;font-size:13px;"><?= $conThieu > 0
+      ? 'Khách còn thiếu ' . money($conThieu) . ' của đơn này: tiền hàng trả lại trừ vào số đó trước, phần vượt quá mới hoàn cho khách.'
+      : 'Đơn đã trả đủ tiền: sổ quỹ tự ghi phiếu chi hoàn tiền theo hình thức khách đã trả.' ?></p>
+  <?php endif; ?>
 
   <form method="post">
     <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">

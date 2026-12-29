@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/inc_auth.php';
 require_once __DIR__ . '/inc_functions.php';
+require_once __DIR__ . '/inc_cong_no.php';
 $currentUser = requireLogin();
 
 $statusLabels = TRANG_THAI_DON;
@@ -34,6 +35,11 @@ if (!hasRole('ADMIN', 'MANAGER') && (int) $order['branch_id'] !== effectiveBranc
     require_once __DIR__ . '/inc_footer.php';
     exit;
 }
+// Tien khach tra no truc tiep truoc day chua tru vao don nao: tru vao don cu truoc roi moi hien so con phai tra.
+if ($order['customer_id'] && canDoiNoKhach($pdo, (int) currentTenantId(), (int) $order['customer_id'])) {
+    $stmt->execute([$id, currentTenantId()]);
+    $order = $stmt->fetch();
+}
 
 $items = $pdo->prepare(
     'SELECT oi.*, p.name AS product_name, v.name AS variant_name
@@ -45,9 +51,16 @@ $items = $pdo->prepare(
 $items->execute([$id]);
 $items = $items->fetchAll();
 
-$payments = $pdo->prepare('SELECT * FROM payments WHERE order_id = ?');
+$payments = $pdo->prepare('SELECT * FROM payments WHERE order_id = ? ORDER BY paid_at, id');
 $payments->execute([$id]);
 $payments = $payments->fetchAll();
+$hoanTien = $pdo->prepare("SELECT amount, payment_method, created_at FROM cashbook_entries WHERE order_id = ? AND type = 'PAYMENT' AND reason NOT LIKE ? ORDER BY created_at, id");
+$hoanTien->execute([$id, LY_DO_PHI_COD . '%']);
+$hoanTien = $hoanTien->fetchAll();
+$hangTra = $pdo->prepare('SELECT COALESCE(SUM(refund_amount), 0) FROM order_returns WHERE order_id = ?');
+$hangTra->execute([$id]);
+$hangTra = (float) $hangTra->fetchColumn();
+$conPhaiThu = conPhaiThuCuaDon($pdo, $id);
 
 $shipmentStmt = $pdo->prepare('SELECT * FROM shipments WHERE order_id = ?');
 $shipmentStmt->execute([$id]);
@@ -76,6 +89,8 @@ require_once __DIR__ . '/inc_header.php';
 
 <?php if (!empty($_GET['err'])): ?>
   <div class="alert alert-error"><?= e($_GET['err']) ?></div>
+<?php elseif (!empty($_GET['ok'])): ?>
+  <div class="alert alert-success"><?= e($_GET['ok']) ?></div>
 <?php endif; ?>
 
 <a href="orders.php" class="muted" style="font-size:14px;">← Danh sách đơn hàng</a>
@@ -124,8 +139,9 @@ require_once __DIR__ . '/inc_header.php';
         $cancelReasonsStmt = $pdo->prepare("SELECT * FROM cancel_reasons WHERE is_active = 1 AND applies_to IN ('CANCEL','BOTH') AND tenant_id = ? ORDER BY id");
         $cancelReasonsStmt->execute([currentTenantId()]);
         $cancelReasons = $cancelReasonsStmt->fetchAll();
+        $tienHoanKhiHuy = array_sum(soTienDaThuRongTheoPhuongThuc($pdo, $id));
       ?>
-      <form method="post" action="order_cancel.php" style="display:flex;gap:6px;align-items:center;" onsubmit="return confirm('Hủy đơn hàng này? Tồn kho sẽ được hoàn lại.');">
+      <form method="post" action="order_cancel.php" style="display:flex;gap:6px;align-items:center;" onsubmit="return confirm('Hủy đơn hàng này? Hàng được trả lại tồn kho<?= $tienHoanKhiHuy > 0 ? ', sổ quỹ ghi phiếu chi hoàn ' . money($tienHoanKhiHuy) . ' cho khách' : '' ?>.');">
         <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
         <input type="hidden" name="order_id" value="<?= (int) $order['id'] ?>">
         <?php if ($cancelReasons): ?>
@@ -242,27 +258,54 @@ require_once __DIR__ . '/inc_header.php';
       lúc <?= date('d/m/Y H:i', strtotime($p['paid_at'])) ?>
     </p>
   <?php endforeach; ?>
+  <?php foreach ($hoanTien as $p): ?>
+    <p class="muted" style="font-size:12px;margin:8px 0 0;">
+      <?= (float) $p['amount'] > 0 ? 'Đã hoàn' : 'Hủy phiếu hoàn' ?> <?= money(abs((float) $p['amount'])) ?> qua <?= e($methodLabels[$p['payment_method']] ?? $p['payment_method']) ?>
+      lúc <?= date('d/m/Y H:i', strtotime($p['created_at'])) ?>
+    </p>
+  <?php endforeach; ?>
 </div>
 
-<?php $orderRemaining = (float) $order['total_amount'] - (float) $order['paid_amount']; ?>
-<?php if ($orderRemaining > 0.01): ?>
-<div class="card" style="max-width:360px;margin-left:auto;margin-top:16px;">
+<?php if ($order['status'] !== 'CANCELLED' && ($conPhaiThu > 0.01 || $hangTra > 0)):
+  $dongTien = static fn(string $nhan, float $so, string $kieu = ''): string => '<div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px;' . $kieu . '"><span>' . $nhan . '</span><span>' . money($so) . '</span></div>';
+  $chuaGhiNo = $order['status'] === 'COMPLETED' ? round($conPhaiThu - congNoConLaiCuaDon($pdo, $id), 2) : 0.0; ?>
+<div class="card" id="thanh-toan" style="max-width:360px;margin-left:auto;margin-top:16px;">
   <h2 style="font-size:14px;font-weight:600;margin:0 0 12px;">Thanh toán</h2>
-  <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px;color:#059669;"><span>Đã thanh toán</span><span><?= money($order['paid_amount']) ?></span></div>
-  <div style="display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding-top:8px;margin-bottom:12px;font-weight:600;color:#dc2626;"><span>Còn phải trả</span><span><?= money($orderRemaining) ?></span></div>
-  <?php if ($order['customer_id']): ?>
-    <form method="post" action="order_pay.php" style="display:flex;gap:8px;align-items:end;">
+  <?= $dongTien('Đã thanh toán', (float) $order['paid_amount'], 'color:#059669;') ?>
+  <?php if ($hangTra > 0): ?>
+    <?= $dongTien('Hàng khách trả lại', $hangTra) ?>
+    <?= $dongTien('Đã hoàn tiền cho khách', array_sum(array_column($hoanTien, 'amount'))) ?>
+  <?php endif; ?>
+  <?= $dongTien('Còn phải trả', $conPhaiThu, 'border-top:1px solid #e2e8f0;padding-top:8px;font-weight:600;' . ($conPhaiThu > 0.01 ? 'color:#dc2626;' : '')) ?>
+  <?php if ($conPhaiThu > 0.01 && $order['status'] === 'DRAFT'): ?>
+    <p class="muted" style="font-size:13px;margin:8px 0 0;">Đơn chưa duyệt. <?= isManagerTier() ? 'Bấm "Chuyển sang: Duyệt" ở trên' : 'Nhờ quản lý duyệt đơn' ?> rồi ghi nhận thu tiền.</p>
+  <?php elseif ($conPhaiThu > 0.01): ?>
+    <form method="post" action="order_pay.php" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:12px;">
       <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
       <input type="hidden" name="order_id" value="<?= (int) $order['id'] ?>">
-      <div class="field" style="flex:1;margin:0;">
-        <label>Số tiền thu thêm</label>
-        <input class="input" type="number" min="1" max="<?= (float) $orderRemaining ?>" name="amount" required>
+      <div class="field" style="flex:1;min-width:130px;margin:0;">
+        <label for="tien-thu">Số tiền thu thêm</label>
+        <input class="input" id="tien-thu" type="number" min="1" max="<?= $conPhaiThu ?>" name="amount" required>
       </div>
-      <div class="field" style="margin:0;"><label>Hình thức</label><select name="method" class="input" style="max-width:150px;"><option value="CASH">Tiền mặt</option><option value="BANK_TRANSFER">Chuyển khoản</option><option value="CARD">Quẹt thẻ</option><option value="QR_CODE">Quét mã QR</option></select></div>
+      <div class="field" style="margin:0;"><label for="hinh-thuc-thu">Hình thức</label><select id="hinh-thuc-thu" name="method" class="input" style="max-width:150px;"><option value="CASH">Tiền mặt</option><option value="BANK_TRANSFER">Chuyển khoản</option><option value="CARD">Quẹt thẻ</option><option value="QR_CODE">Quét mã QR</option></select></div>
       <button type="submit" class="btn">Ghi nhận thu</button>
     </form>
+    <?php if ($chuaGhiNo > 0.01 && !$order['customer_id']): ?>
+      <p class="muted" style="font-size:12px;margin:10px 0 0;">Đơn không gắn khách hàng nên phần còn thiếu không nằm trong công nợ của ai.</p>
+    <?php elseif ($chuaGhiNo > 0.01 && isManagerTier()): ?>
+      <form method="post" action="order_pay.php" style="margin-top:12px;">
+        <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="ghi_no">
+        <input type="hidden" name="order_id" value="<?= (int) $order['id'] ?>">
+        <p class="muted" style="font-size:12px;margin:0 0 6px;"><?= money($chuaGhiNo) ?> của đơn này chưa có trong công nợ khách.</p>
+        <button type="submit" class="btn btn-secondary">Ghi vào công nợ khách</button>
+      </form>
+    <?php endif; ?>
   <?php endif; ?>
 </div>
+<?php endif; ?>
+<?php if ($order['status'] !== 'CANCELLED' && isManagerTier() && ($phieuThuNham = phieuThuNoCuaDon($pdo, $id))): ?>
+<p class="muted" style="max-width:360px;margin:8px 0 0 auto;font-size:12px;">Ghi thu nhầm? Mở phiếu để hủy:
+  <?php foreach ($phieuThuNham as $i => $ma): ?><?= $i ? ', ' : ' ' ?><a href="cashbook.php?phieu=<?= urlencode($ma) ?>"><?= e($ma) ?></a><?php endforeach; ?></p>
 <?php endif; ?>
 
 <?php if ($history): ?>

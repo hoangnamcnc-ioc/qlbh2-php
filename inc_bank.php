@@ -36,30 +36,10 @@ function bankSystemUserId(int $tenantId): int
     return (int) $st->fetchColumn();
 }
 
-/**
- * Ghi nhan thu tien chuyen khoan vao 1 don hang (dung cung quy tac voi order_pay.php): cap nhat da thanh toan, payments,
- * so quy, cong no khach neu don co ghi no. Tra ve so tien thuc te da ghi (<= con thieu cua don). Goi trong giao dich cua nguoi goi.
- */
+/** Ghi nhan thu tien chuyen khoan vao 1 don hang (dung cung quy tac voi order_pay.php). Tra ve so tien thuc te da ghi. Goi trong giao dich cua nguoi goi. */
 function bankGhiThuDon(PDO $pdo, array $order, float $amount, int $userId, string $reason): float
 {
-    $orderId = (int) $order['id'];
-    $remaining = max(0.0, (float) $order['total_amount'] - (float) $order['paid_amount']);
-    $apply = min($amount, $remaining);
-    if ($apply <= 0) {
-        return 0.0;
-    }
-    $newPaid = (float) $order['paid_amount'] + $apply;
-    $newStatus = $newPaid >= (float) $order['total_amount'] ? 'PAID' : 'PARTIAL';
-    $pdo->prepare('UPDATE orders SET paid_amount = ?, payment_status = ? WHERE id = ?')->execute([$newPaid, $newStatus, $orderId]);
-    $pdo->prepare('INSERT INTO payments (order_id, method, amount) VALUES (?,?,?)')->execute([$orderId, 'BANK_TRANSFER', $apply]);
-    $debtReduce = $order['customer_id'] ? min($apply, congNoConLaiCuaDon($pdo, $orderId)) : 0.0;
-    if ($debtReduce > 0) {
-        $pdo->prepare('UPDATE customers SET debt = GREATEST(0, debt - ?) WHERE id = ?')->execute([$debtReduce, $order['customer_id']]);
-        $pdo->prepare('INSERT INTO customer_debt_entries (customer_id, order_id, amount, note, created_by_id) VALUES (?,?,?,?,?)')
-            ->execute([$order['customer_id'], $orderId, -$debtReduce, 'Thu nợ đơn hàng (chuyển khoản)', $userId]);
-    }
-    recordCashbookEntry((int) $order['branch_id'], 'RECEIPT', $apply, $reason, 'BANK_TRANSFER', $userId, $orderId);
-    return $apply;
+    return ghiThuDon($pdo, $order, $amount, 'BANK_TRANSFER', $reason, 'Thu nợ đơn hàng (chuyển khoản)', $userId);
 }
 
 /** Tim don chua thanh toan du cua cua hang co ma don xuat hien trong noi dung chuyen khoan. */
@@ -72,6 +52,7 @@ function bankTimDonTheoNoiDung(PDO $pdo, int $tenantId, string $content): ?array
     $st = $pdo->prepare(
         "SELECT o.* FROM orders o JOIN branches b ON b.id = o.branch_id
          WHERE b.tenant_id = ? AND o.status <> 'CANCELLED' AND o.total_amount > o.paid_amount AND o.created_at >= DATE_SUB(NOW(), INTERVAL 60 DAY)
+           AND " . sqlConPhaiThu() . " > 0
          ORDER BY o.id DESC LIMIT 500"
     );
     $st->execute([$tenantId]);
@@ -106,6 +87,9 @@ function bankXuLyGiaoDich(PDO $pdo, int $tenantId, array $tx): array
         return ['status' => 'IGNORED', 'duplicate' => false, 'order_code' => null];
     }
 
+    // Tim don truoc khi mo giao dich: cau doc dau tien trong giao dich chot anh chup so lieu, neu doc truoc khi khoa don
+    // thi khong thay khoan thu ngan vua thu va ghi thu hai lan.
+    $order = bankTimDonTheoNoiDung($pdo, $tenantId, $content);
     $pdo->beginTransaction();
     try {
         $ins = $pdo->prepare(
@@ -120,7 +104,6 @@ function bankXuLyGiaoDich(PDO $pdo, int $tenantId, array $tx): array
         $rowId = (int) $pdo->lastInsertId();
 
         $status = 'UNMATCHED'; $orderId = null; $orderCode = null; $applied = 0.0; $posRef = null;
-        $order = bankTimDonTheoNoiDung($pdo, $tenantId, $content);
         if ($order) {
             $lock = $pdo->prepare('SELECT * FROM orders WHERE id = ? FOR UPDATE');
             $lock->execute([$order['id']]);

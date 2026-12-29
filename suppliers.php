@@ -86,7 +86,7 @@ require_once __DIR__ . '/inc_header.php';
           <td class="muted"><?= e($s['category'] ?: '—') ?></td>
           <td><?= e($s['phone'] ?: '—') ?></td>
           <td><?= e($s['address'] ?: '—') ?></td>
-          <td class="text-right" style="<?= $s['debt'] > 0 ? 'color:#dc2626;font-weight:600;' : '' ?>"><?= money($s['debt']) ?></td>
+          <td class="text-right" style="<?= $s['debt'] > 0 ? 'color:#dc2626;font-weight:600;' : '' ?>"><?= $s['debt'] < 0 ? 'NCC phải trả lại ' . money(-$s['debt']) : money($s['debt']) ?></td>
         </tr>
       <?php endforeach; ?>
     </tbody>

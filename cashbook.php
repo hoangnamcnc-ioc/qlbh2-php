@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/inc_auth.php';
 require_once __DIR__ . '/inc_functions.php';
+require_once __DIR__ . '/inc_cong_no.php';
 $currentUser = requireRole('ADMIN', 'MANAGER');
 
 $pdo = db();
@@ -8,7 +9,12 @@ $tenantId = currentTenantId();
 $error = null;
 $paymentLabels = ['CASH' => 'Tiền mặt', 'BANK_TRANSFER' => 'Chuyển khoản', 'CARD' => 'Quẹt thẻ', 'QR_CODE' => 'Quét mã QR'];
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+$loiHuy = null;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'huy') {
+    checkCsrf();
+    $loiHuy = huyPhieuThuChi($pdo, post('phieu'), post('ly_do_huy'), $currentUser);
+    if ($loiHuy === null) redirect('cashbook.php?phieu=' . urlencode(post('phieu')) . '&da_huy=1');
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     checkCsrf();
     $rawType = (string) ($_POST['type'] ?? '');
     // Chu rut tien / chu gop von: van la phieu chi / thu nhung danh dau rieng de KHONG tinh vao chi phi kinh doanh
@@ -103,7 +109,7 @@ if ($staffFilter) {
 $whereSql = implode(' AND ', $where);
 
 $totals = $pdo->prepare(
-    "SELECT COALESCE(SUM(CASE WHEN ce.type = 'RECEIPT' THEN ce.amount ELSE 0 END), 0) AS total_receipt,
+    "SELECT COUNT(*) AS so_phieu, COALESCE(SUM(CASE WHEN ce.type = 'RECEIPT' THEN ce.amount ELSE 0 END), 0) AS total_receipt,
             COALESCE(SUM(CASE WHEN ce.type = 'PAYMENT' THEN ce.amount ELSE 0 END), 0) AS total_payment,
             COALESCE(SUM(CASE WHEN ce.category = 'OWNER_DRAW' THEN ce.amount ELSE 0 END), 0) AS owner_draw,
             COALESCE(SUM(CASE WHEN ce.category = 'OWNER_DEPOSIT' THEN ce.amount ELSE 0 END), 0) AS owner_deposit,
@@ -114,15 +120,17 @@ $totals = $pdo->prepare(
 $totals->execute($params);
 $totals = $totals->fetch();
 
+$page = trangHienTai();
 $entries = $pdo->prepare(
-    "SELECT ce.*, b.name AS branch_name, u.name AS created_by_name, o.code AS order_code, r.code AS receipt_code
+    "SELECT ce.*, b.name AS branch_name, u.name AS created_by_name, o.code AS order_code, r.code AS receipt_code, h.id AS phieu_huy
      FROM cashbook_entries ce
+     LEFT JOIN cashbook_entries h ON h.code = CONCAT(ce.code, '-H')
      JOIN branches b ON b.id = ce.branch_id
      JOIN users u ON u.id = ce.created_by_id
      LEFT JOIN orders o ON o.id = ce.order_id
      LEFT JOIN stock_receipts r ON r.id = ce.receipt_id
      WHERE $whereSql
-     ORDER BY ce.created_at DESC LIMIT 200"
+     ORDER BY ce.created_at DESC, ce.id DESC LIMIT " . TRANG_MAC_DINH_SO_DONG . ' OFFSET ' . ($page - 1) * TRANG_MAC_DINH_SO_DONG
 );
 $entries->execute($params);
 $entries = $entries->fetchAll();
@@ -130,18 +138,46 @@ $entries = $entries->fetchAll();
 // Goi y ly do hay dung (phieu thu/chi nhap tay) de go nhanh va dat ten thong nhat cho bao cao
 $reasonStmt = $pdo->prepare(
     "SELECT ce.reason, COUNT(*) AS c FROM cashbook_entries ce JOIN branches b ON b.id = ce.branch_id
-     WHERE b.tenant_id = ? AND ce.auto_generated = 0 AND (ce.category IS NULL OR ce.category <> 'TRANSFER') GROUP BY ce.reason ORDER BY c DESC, MAX(ce.created_at) DESC LIMIT 12"
+     WHERE b.tenant_id = ? AND ce.auto_generated = 0 AND ce.amount > 0 AND (ce.category IS NULL OR ce.category NOT IN ('TRANSFER','HUY')) GROUP BY ce.reason ORDER BY c DESC, MAX(ce.created_at) DESC LIMIT 12"
 );
 $reasonStmt->execute([$tenantId]);
 $reasonList = $reasonStmt->fetchAll(PDO::FETCH_COLUMN);
+
+if (!is_string($_GET['phieu'] ?? '')) unset($_GET['phieu']);
+$xemPhieu = ($_GET['phieu'] ?? '') !== '' ? phieuThuChi($pdo, $_GET['phieu']) : null;
 
 require_once __DIR__ . '/inc_header.php';
 ?>
 
 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
   <h1 style="font-size:24px;font-weight:600;margin:0;">Sổ quỹ</h1>
-  <a href="cashbook_export.php?<?= http_build_query($_GET) ?>" class="btn btn-secondary">Xuất file</a>
+  <a href="cashbook_export.php?<?= e(http_build_query(array_diff_key($_GET, ['phieu' => 1, 'da_huy' => 1, 'page' => 1]))) ?>" class="btn btn-secondary">Xuất file</a>
 </div>
+
+<?php if (!empty($_GET['phieu']) && !$xemPhieu): ?><div class="alert alert-error">Không tìm thấy phiếu <?= e((string) $_GET['phieu']) ?>.</div><?php endif; ?>
+<?php if ($xemPhieu): $loaiXem = $xemPhieu['type'] === 'RECEIPT' ? 'Phiếu thu' : 'Phiếu chi'; $lyDoKhongHuy = loiHuyPhieu($xemPhieu, $currentUser); ?>
+<?php if (!empty($_GET['da_huy']) && $xemPhieu['da_huy']): ?><div class="alert alert-success">Đã hủy phiếu <?= e($xemPhieu['code']) ?>.</div><?php endif; ?>
+<div class="card" id="phieu" style="max-width:640px;margin-bottom:24px;">
+  <h2 style="font-size:16px;font-weight:600;margin:0 0 8px;"><?= $loaiXem ?> <span style="font-family:monospace;"><?= e($xemPhieu['code']) ?></span><?= $xemPhieu['da_huy'] ? ' <span class="badge badge-red">Đã hủy</span>' : '' ?></h2>
+  <p style="margin:0 0 4px;"><b><?= money($xemPhieu['amount']) ?></b> · <?= e($paymentLabels[$xemPhieu['payment_method']] ?? $xemPhieu['payment_method']) ?> · <?= e($xemPhieu['branch_name']) ?></p>
+  <p style="margin:0 0 4px;"><?= e($xemPhieu['reason']) ?></p>
+  <p class="muted" style="margin:0;font-size:13px;"><?= e($xemPhieu['created_by_name']) ?> lập lúc <?= date('d/m/Y H:i', strtotime($xemPhieu['created_at'])) ?><?php if ($xemPhieu['order_code']): ?> · Đơn <a href="order_view.php?id=<?= (int) $xemPhieu['order_id'] ?>"><?= e($xemPhieu['order_code']) ?></a><?php elseif ($xemPhieu['receipt_code']): ?> · Phiếu nhập <a href="stock_receipt_view.php?id=<?= (int) $xemPhieu['receipt_id'] ?>"><?= e($xemPhieu['receipt_code']) ?></a><?php endif; ?></p>
+  <?php if ($xemPhieu['da_huy']): ?>
+    <p style="margin:10px 0 0;font-size:14px;">Phiếu hủy: <a href="cashbook.php?phieu=<?= urlencode($xemPhieu['code'] . '-H') ?>"><?= e($xemPhieu['code']) ?>-H</a></p>
+  <?php elseif ($lyDoKhongHuy): ?>
+    <p class="muted" style="margin:10px 0 0;font-size:14px;"><?= e($lyDoKhongHuy) ?></p>
+  <?php else: ?>
+    <form method="post" action="cashbook.php?phieu=<?= urlencode($xemPhieu['code']) ?>" style="margin-top:14px;border-top:1px solid #e2e8f0;padding-top:12px;">
+      <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="huy"><input type="hidden" name="phieu" value="<?= e($xemPhieu['code']) ?>">
+      <div style="font-weight:600;font-size:14px;margin-bottom:4px;">Phiếu ghi nhầm? Hủy phiếu thì:</div>
+      <ul style="margin:0 0 10px;padding-left:18px;font-size:14px;line-height:1.6;"><?php foreach (heQuaHuyPhieu($pdo, $xemPhieu) as $dong): ?><li><?= e($dong) ?></li><?php endforeach; ?></ul>
+      <?php if ($loiHuy): ?><div class="alert alert-error"><?= e($loiHuy) ?></div><?php endif; ?>
+      <div class="field"><label for="ly-do-huy">Lý do hủy</label><input class="input" id="ly-do-huy" name="ly_do_huy" required maxlength="200" value="<?= e(post('ly_do_huy')) ?>" placeholder="vd: Gõ nhầm số tiền"></div>
+      <button type="submit" class="btn btn-danger">Hủy phiếu này</button>
+    </form>
+  <?php endif; ?>
+</div>
+<?php endif; ?>
 
 <form style="margin-bottom:16px;display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
   <div><label style="display:block;font-size:12px;margin-bottom:2px;">Từ ngày</label>
@@ -149,7 +185,7 @@ require_once __DIR__ . '/inc_header.php';
   <div><label style="display:block;font-size:12px;margin-bottom:2px;">Đến ngày</label>
     <input type="date" name="to" value="<?= e($to) ?>" class="input" style="width:auto;"></div>
   <select name="type" class="input" style="max-width:150px;">
-    <option value="">Tất cả</option>
+    <option value="">Thu và chi</option>
     <option value="RECEIPT" <?= $typeFilter === 'RECEIPT' ? 'selected' : '' ?>>Phiếu thu</option>
     <option value="PAYMENT" <?= $typeFilter === 'PAYMENT' ? 'selected' : '' ?>>Phiếu chi</option>
   </select>
@@ -160,7 +196,7 @@ require_once __DIR__ . '/inc_header.php';
     <?php endforeach; ?>
   </select>
   <select name="payment_method" class="input" style="max-width:170px;">
-    <option value="">Tất cả hình thức TT</option>
+    <option value="">Mọi hình thức</option>
     <?php foreach ($paymentLabels as $val => $lbl): ?>
       <option value="<?= e($val) ?>" <?= $paymentFilter === $val ? 'selected' : '' ?>><?= e($lbl) ?></option>
     <?php endforeach; ?>
@@ -213,7 +249,7 @@ require_once __DIR__ . '/inc_header.php';
           <option value="TO_BANK">Nộp tiền mặt vào tài khoản</option>
           <option value="TO_CASH">Rút tài khoản về tiền mặt</option>
           <option value="OWNER_DRAW">Chủ rút tiền / chi tiêu cá nhân</option>
-          <option value="OWNER_DEPOSIT">Chủ góp thêm vốn</option>
+          <option value="OWNER_DEPOSIT">Chủ góp vốn / tiền có sẵn lúc mới dùng</option>
         </select>
         <div class="muted" style="font-size:11px;margin-top:2px;">Bốn loại cuối tách riêng, không tính vào doanh thu, chi phí kinh doanh.</div>
       </div>
@@ -266,7 +302,7 @@ require_once __DIR__ . '/inc_header.php';
       <?php endif; ?>
       <?php foreach ($entries as $en): ?>
         <tr>
-          <td class="muted" style="font-family:monospace;font-size:12px;"><?= e($en['code']) ?></td>
+          <td style="font-family:monospace;font-size:12px;"><a href="cashbook.php?phieu=<?= urlencode($en['code']) ?>" title="Xem hoặc hủy phiếu"><?= e($en['code']) ?></a></td>
           <td>
             <?php if ($en['type'] === 'RECEIPT'): ?>
               <span class="badge badge-green">Phiếu thu</span>
@@ -276,6 +312,7 @@ require_once __DIR__ . '/inc_header.php';
             <?php if (($en['category'] ?? '') === 'OWNER_DRAW'): ?><span class="badge badge-gray">Chủ rút</span>
             <?php elseif (($en['category'] ?? '') === 'OWNER_DEPOSIT'): ?><span class="badge badge-gray">Chủ góp vốn</span>
             <?php elseif (($en['category'] ?? '') === 'TRANSFER'): ?><span class="badge badge-gray">Chuyển quỹ</span><?php endif; ?>
+            <?php if ($en['phieu_huy']): ?><span class="badge badge-red">Đã hủy</span><?php elseif (str_ends_with($en['code'], '-H')): ?><span class="badge badge-gray">Phiếu hủy</span><?php endif; ?>
           </td>
           <td>
             <?php if ($en['order_code']): ?>
@@ -293,13 +330,13 @@ require_once __DIR__ . '/inc_header.php';
           <td><?= e($en['branch_name']) ?></td>
           <td><?= e($en['created_by_name']) ?></td>
           <td class="muted"><?= date('d/m/Y H:i', strtotime($en['created_at'])) ?></td>
-          <td class="text-right" style="font-weight:600;<?= $en['type'] === 'RECEIPT' ? 'color:#059669;' : 'color:#dc2626;' ?>">
-            <?= $en['type'] === 'RECEIPT' ? '+' : '-' ?><?= money($en['amount']) ?>
-          </td>
+          <?php $vaoQuy = $en['type'] === 'RECEIPT' ? (float) $en['amount'] : -(float) $en['amount'];   // phieu huy ghi so am: hien theo chieu tien that ?>
+          <td class="text-right" style="font-weight:600;<?= $vaoQuy >= 0 ? 'color:#059669;' : 'color:#dc2626;' ?>"><?= $vaoQuy >= 0 ? '+' : '-' ?><?= money(abs($vaoQuy)) ?></td>
         </tr>
       <?php endforeach; ?>
     </tbody>
   </table>
 </div>
+<?php unset($_GET['phieu'], $_GET['da_huy']); veKhoiPhanTrang((int) $totals['so_phieu'], $page); ?>
 
 <?php require_once __DIR__ . '/inc_footer.php'; ?>

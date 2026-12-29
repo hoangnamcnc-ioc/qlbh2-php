@@ -60,6 +60,7 @@ if ($items) {
 
         if ($po['supplier_id']) {
             $pdo->prepare('UPDATE suppliers SET debt = debt + ? WHERE id = ?')->execute([$total, $po['supplier_id']]);
+            truNoVaoPhieuNhap($pdo, (int) $po['supplier_id']);   // nhu stock_receipt_form.php
         }
 
         $pdo->prepare("UPDATE purchase_orders SET status = 'RECEIVED' WHERE id = ?")->execute([$poId]);

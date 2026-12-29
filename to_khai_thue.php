@@ -15,12 +15,15 @@ $currentUser = requireRole('ADMIN', 'MANAGER');
 $pdo = db();
 $tenantId = currentTenantId();
 
-$nam = (string) ($_GET['nam'] ?? date('Y'));
-if (!preg_match('/^\d{4}$/', $nam)) $nam = date('Y');
-$nam = (int) $nam;
-$quy = (int) ($_GET['quy'] ?? ceil((int) date('n') / 3));
-if ($quy < 1 || $quy > 4) $quy = 1;
 $mau = (string) ($_GET['mau'] ?? 'tonghop');
+// Chua chon ky: mo san ky dang phai khai. Thang dau quy thi khai quy vua het; ba thang dau nam thi quyet toan, thong bao doanh thu, ton kho cua nam truoc.
+$kyKhai = strtotime('first day of last month');
+$namKhai = (int) (in_array($mau, ['02qtt', '01tkn', 'bkhtk'], true) ? date('Y', strtotime(date('Y-m-01') . ' -3 months')) : date('Y', $kyKhai));
+if ($mau === 'giam20') $namKhai = min($namKhai, (int) substr(GTGT_GIAM_DEN, 0, 4));
+$nam = (string) ($_GET['nam'] ?? $namKhai);
+$nam = preg_match('/^\d{4}$/', $nam) ? (int) $nam : $namKhai;
+$quy = (int) ($_GET['quy'] ?? ceil((int) date('n', $kyKhai) / 3));
+if ($quy < 1 || $quy > 4) $quy = 1;
 $dsMau = [
     'tonghop' => 'Tổng hợp thuế năm', '01cnkd' => '01/CNKD (quý)', '02qtt' => '02/CNKD-TNCN-QTT (quyết toán)',
     'giam20' => 'Giảm 20% GTGT (NQ 204)', 'giam43' => 'Giảm 30% TNCN (NQ 43)', '01tkn' => '01/TKN-CNKD (doanh thu năm)', 'thumua' => 'Bảng kê thu mua không hóa đơn',

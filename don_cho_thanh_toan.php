@@ -29,14 +29,14 @@ if (!isManagerTier()) {
     $params[] = effectiveBranchId($currentUser);
 }
 $stmt = $pdo->prepare(
-    "SELECT o.id, o.code, o.status, o.total_amount, o.paid_amount, o.created_at, c.name AS customer_name, c.phone AS customer_phone,
+    "SELECT o.id, o.code, o.status, o.created_at, " . sqlConPhaiThu() . " AS con, c.name AS customer_name, c.phone AS customer_phone,
             r.reminded_at, TIMESTAMPDIFF(MINUTE, o.created_at, NOW()) AS tuoi_phut
      FROM orders o JOIN branches b ON b.id = o.branch_id
      LEFT JOIN customers c ON c.id = o.customer_id
      LEFT JOIN payment_reminders r ON r.order_id = o.id
      WHERE b.tenant_id = ? AND o.source = 'ONLINE' AND o.status <> 'CANCELLED' AND o.total_amount > o.paid_amount
        AND o.created_at <= DATE_SUB(NOW(), INTERVAL ? MINUTE)$scope
-     ORDER BY o.created_at ASC LIMIT 200"
+     HAVING con > 0 ORDER BY o.created_at ASC LIMIT 200"
 );
 $stmt->execute($params);
 $rows = $stmt->fetchAll();
@@ -71,7 +71,7 @@ require_once __DIR__ . '/inc_header.php';
     <tbody>
       <?php if (!$rows): ?><tr><td colspan="6" class="text-center muted" style="padding:24px;">Không có đơn online nào chờ thanh toán quá thời gian này. 👍</td></tr><?php endif; ?>
       <?php foreach ($rows as $r):
-          $owe = (float) $r['total_amount'] - (float) $r['paid_amount'];
+          $owe = (float) $r['con'];
           $phone = preg_replace('/\D/', '', (string) $r['customer_phone']);
           $link = $base . '/shop_track.php?s=' . urlencode($slug) . '&code=' . urlencode($r['code']);
           $sms = 'Chào ' . ($r['customer_name'] ?: 'bạn') . ', đơn ' . $r['code'] . ' tại ' . $storeName . ' còn ' . number_format($owe, 0, ',', '.') . 'đ chưa thanh toán. Bạn quét mã QR để thanh toán tại: ' . $link . ' — Cảm ơn bạn!';

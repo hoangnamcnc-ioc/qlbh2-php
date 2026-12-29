@@ -7,8 +7,9 @@ echo thanhTabNghiepVu('nhap');
 
 $pdo = db();
 $returnsStmt = $pdo->prepare(
-    "SELECT sr.*, s.name AS supplier_name, u.name AS created_by_name
+    "SELECT sr.*, s.name AS supplier_name, s.debt AS supplier_debt, u.name AS created_by_name, r.code AS receipt_code
      FROM supplier_returns sr
+     LEFT JOIN stock_receipts r ON r.id = sr.receipt_id
      JOIN branches b ON b.id = sr.branch_id
      JOIN suppliers s ON s.id = sr.supplier_id
      JOIN users u ON u.id = sr.created_by_id
@@ -25,7 +26,9 @@ $returns = $returnsStmt->fetchAll();
 </div>
 
 <?php if (isset($_GET['created'])): ?>
-  <div class="alert alert-success">Đã tạo trả hàng NCC <?= e($_GET['created']) ?> thành công.</div>
+  <?php $vuaTao = current(array_filter($returns, static fn($r) => $r['code'] === $_GET['created'])) ?: null; ?>
+  <div class="alert alert-success">Đã tạo trả hàng NCC <?= e($_GET['created']) ?><?= $vuaTao ? ', giá trị ' . money($vuaTao['refund_amount']) : '' ?>.<?php if ($vuaTao && (float) $vuaTao['supplier_debt'] < 0): ?>
+    <?= e($vuaTao['supplier_name']) ?> còn phải trả lại cửa hàng <?= money(-(float) $vuaTao['supplier_debt']) ?>: tự trừ vào lần nhập sau, hoặc <a href="supplier_view.php?id=<?= (int) $vuaTao['supplier_id'] ?>#nhan-lai">ghi nhận khi nhận được tiền</a>.<?php endif; ?></div>
 <?php endif; ?>
 
 <div class="card" style="padding:0;overflow-x:auto;">
@@ -41,7 +44,7 @@ $returns = $returnsStmt->fetchAll();
           <td><?= e($r['supplier_name']) ?></td>
           <td>
             <?php if ($r['receipt_id']): ?>
-              <a href="stock_receipt_view.php?id=<?= (int) $r['receipt_id'] ?>" style="font-family:monospace;">#<?= (int) $r['receipt_id'] ?></a>
+              <a href="stock_receipt_view.php?id=<?= (int) $r['receipt_id'] ?>" style="font-family:monospace;"><?= e($r['receipt_code'] ?? '#' . $r['receipt_id']) ?></a>
             <?php else: ?><span class="muted">—</span><?php endif; ?>
           </td>
           <td class="muted"><?= e($r['reason'] ?: '—') ?></td>

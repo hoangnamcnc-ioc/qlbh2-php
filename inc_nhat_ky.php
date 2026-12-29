@@ -15,7 +15,7 @@ const NHOM_THAO_TAC = [
     ],
     'Bán hàng, khách hàng' => [
         'ORDER_CANCEL' => 'Hủy đơn hàng', 'ORDER_RETURN' => 'Nhận hàng trả lại', 'ORDER_EDIT_ITEMS' => 'Sửa hàng trong đơn', 'ORDER_ADVANCE' => 'Chuyển bước đơn hàng',
-        'ORDER_REVERT' => 'Lùi bước đơn hàng', 'ORDER_COPY' => 'Sao chép đơn', 'ORDER_PAY' => 'Thu tiền đơn hàng', 'CUSTOMER_DEBT_PAY' => 'Thu nợ khách hàng', 'PAYMENT_REMINDED' => 'Nhắc khách trả tiền', 'SHOP_ORDER_CREATE' => 'Khách đặt online', 'POS_SWITCH_BRANCH' => 'Đổi chi nhánh bán hàng',
+        'ORDER_REVERT' => 'Lùi bước đơn hàng', 'ORDER_COPY' => 'Sao chép đơn', 'ORDER_PAY' => 'Thu tiền đơn hàng', 'CUSTOMER_DEBT_PAY' => 'Thu nợ khách hàng', 'CUSTOMER_DEBT_ADJUST' => 'Điều chỉnh nợ khách hàng', 'PAYMENT_REMINDED' => 'Nhắc khách trả tiền', 'SHOP_ORDER_CREATE' => 'Khách đặt online', 'POS_SWITCH_BRANCH' => 'Đổi chi nhánh bán hàng',
         'QUOTE_CREATE' => 'Lập báo giá', 'QUOTE_STATUS' => 'Đổi trạng thái báo giá', 'QUOTE_CONVERT' => 'Chuyển báo giá thành đơn', 'QUOTE_DELETE' => 'Xóa báo giá',
         'SHIPMENT_RECONCILE' => 'Đối soát COD', 'GIFT_REDEEM' => 'Đổi điểm lấy quà', 'COUPON_TOGGLE' => 'Bật/tắt mã giảm giá', 'PROMOTION_TOGGLE' => 'Bật/tắt khuyến mại',
         'SALES_TARGET' => 'Đặt mục tiêu doanh thu',
@@ -29,9 +29,9 @@ const NHOM_THAO_TAC = [
         'PRODUCT_BULK_DEACTIVATE' => 'Ngừng bán hàng loạt', 'VARIANT_DELETE' => 'Xóa/ngừng bán biến thể', 'SUPPLIER_EDIT' => 'Sửa nhà cung cấp',
     ],
     'Tiền, chi phí, công nợ' => [
-        'CASHBOOK_ADD' => 'Nhập phiếu thu/chi tay', 'EXPENSE_ADD' => 'Thêm khoản chi phí', 'EXPENSE_CLASSIFY' => 'Phân loại khoản chi',
+        'CASHBOOK_ADD' => 'Nhập phiếu thu/chi tay', 'CASHBOOK_VOID' => 'Hủy phiếu thu/chi', 'EXPENSE_ADD' => 'Thêm khoản chi phí', 'EXPENSE_CLASSIFY' => 'Phân loại khoản chi',
         'RECURRING_ADD' => 'Thêm khoản chi định kỳ', 'RECURRING_TOGGLE' => 'Bật/tắt khoản chi định kỳ', 'RECURRING_DELETE' => 'Xóa khoản chi định kỳ', 'RECURRING_RUN' => 'Tạo phiếu chi định kỳ', 'CASH_COUNT' => 'Kiểm đếm tiền mặt',
-        'SUPPLIER_DEBT_PAY' => 'Trả nợ nhà cung cấp', 'STOCK_RECEIPT_PAY' => 'Trả tiền phiếu nhập', 'BANK_TX_ASSIGN' => 'Gán giao dịch ngân hàng cho đơn',
+        'SUPPLIER_DEBT_PAY' => 'Trả nợ nhà cung cấp', 'SUPPLIER_DEBT_ADJUST' => 'Điều chỉnh nợ nhà cung cấp', 'STOCK_RECEIPT_PAY' => 'Trả tiền phiếu nhập', 'BANK_TX_ASSIGN' => 'Gán giao dịch ngân hàng cho đơn',
         'ASSET_ADD' => 'Thêm tài sản', 'ASSET_DISPOSE' => 'Thanh lý tài sản', 'ASSET_DELETE' => 'Xóa tài sản', 'ALLOC_ADD' => 'Thêm khoản phân bổ', 'ALLOC_DELETE' => 'Xóa khoản phân bổ', 'ALLOC_POST' => 'Trích khấu hao, phân bổ',
     ],
     'Thuế, sổ sách' => [

@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/inc_auth.php';
 require_once __DIR__ . '/inc_functions.php';
+require_once __DIR__ . '/inc_cong_no.php';
 $currentUser = requireRole('ADMIN', 'MANAGER');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') redirect('orders.php');
@@ -26,6 +27,8 @@ if ($order && $order['status'] !== 'CANCELLED') {
     if ((int) $returnCheck->fetchColumn() > 0) {
         redirect('order_view.php?id=' . $orderId . '&err=' . urlencode('Đơn này đã có phiếu trả hàng nên không thể hủy nữa (hàng và tiền đã được hoàn theo phiếu trả).'));
     }
+    // Tien khach da tra no truc tiep phai nam trong don truoc khi huy, neu khong se khong hoan lai cho khach.
+    if ($order['customer_id']) canDoiNoKhach($pdo, (int) currentTenantId(), (int) $order['customer_id']);
     $pdo->beginTransaction();
     try {
         // Khoa dong don roi doc lai trang thai: hai nguoi cung bam Huy se khong cung hoan kho/tien hai lan.

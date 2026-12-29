@@ -29,7 +29,17 @@ $returns = $returnsStmt->fetchAll();
 </div>
 
 <?php if ($created): ?>
-  <div class="alert alert-success">Đã tạo đơn trả hàng <?= e($created) ?> thành công.</div>
+  <?php
+    $vuaTao = current(array_filter($returns, static fn($r) => $r['code'] === $created)) ?: null;
+    $daChi = 0.0;
+    if ($vuaTao) {
+        $st = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM cashbook_entries WHERE order_id = ? AND type = 'PAYMENT' AND reason = ?");
+        $st->execute([$vuaTao['order_id'], 'Hoàn tiền đơn trả hàng ' . $created]);
+        $daChi = (float) $st->fetchColumn();
+    }
+    $truThieu = $vuaTao ? (float) $vuaTao['refund_amount'] - $daChi : 0.0;
+  ?>
+  <div class="alert alert-success">Đã tạo đơn trả hàng <?= e($created) ?>.<?= $daChi > 0 ? ' Trả lại khách ' . money($daChi) . ' (sổ quỹ đã ghi phiếu chi).' : '' ?><?= $truThieu >= 1 ? ' Trừ ' . money($truThieu) . ' vào số khách còn thiếu, không phải trả lại tiền.' : '' ?></div>
 <?php endif; ?>
 
 <div class="card" style="padding:0;overflow-x:auto;">

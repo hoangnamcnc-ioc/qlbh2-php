@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/inc_auth.php';
 require_once __DIR__ . '/inc_functions.php';
+require_once __DIR__ . '/inc_cong_no.php';
 $currentUser = requireLogin();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') redirect('orders.php');
@@ -10,6 +11,8 @@ $pdo = db();
 $orderId = (int) ($_POST['order_id'] ?? 0);
 $amount = postFloat('amount');
 $payMethod = in_array($_POST['method'] ?? '', ['CASH', 'BANK_TRANSFER', 'CARD', 'QR_CODE'], true) ? $_POST['method'] : 'CASH';
+$ghiNo = ($_POST['action'] ?? '') === 'ghi_no' && isManagerTier();   // dua phan con thieu cua don da hoan thanh vao cong no khach
+$loi = null;
 
 $order = layDonHangCuaToi($orderId);
 
@@ -18,40 +21,37 @@ if ($order && !hasRole('ADMIN', 'MANAGER') && (int) $order['branch_id'] !== effe
     $order = null;
 }
 
-if ($order && $order['customer_id'] && $amount > 0 && in_array($order['status'], ['APPROVED', 'PACKED', 'SHIPPED', 'COMPLETED'], true)) {
-    $pdo->beginTransaction();
-    try {
-        // Khóa dòng đơn rồi đọc lại số liệu BÊN TRONG transaction - bấm 2 lần liên tiếp không còn
-        // cùng thấy "còn nợ 400.000" rồi cùng thu 400.000.
-        $lock = $pdo->prepare('SELECT * FROM orders WHERE id = ? AND status IN (?,?,?,?) FOR UPDATE');
-        $lock->execute([$orderId, 'APPROVED', 'PACKED', 'SHIPPED', 'COMPLETED']);
-        $order = $lock->fetch();
-        // So con thu duoc = phan don chua tra. Rieng CONG NO KHACH chi giam theo so no thuc te cua don
-        // (customer_debt_entries): don dat truoc (nhap -> duyet) chua tung ghi no thi thu tien van ghi nhan
-        // duoc vao don + so quy nhung khong lam am cong no khach.
-        $remaining = $order ? max(0.0, (float) $order['total_amount'] - (float) $order['paid_amount']) : 0.0;
-        $amount = min($amount, $remaining);
-        $debtReduce = $order ? min($amount, congNoConLaiCuaDon($pdo, $orderId)) : 0.0;
-
-        if ($order && $amount > 0) {
-            $newPaid = (float) $order['paid_amount'] + $amount;
-            $newStatus = $newPaid >= (float) $order['total_amount'] ? 'PAID' : 'PARTIAL';
-            $pdo->prepare('UPDATE orders SET paid_amount = ?, payment_status = ? WHERE id = ?')
-                ->execute([$newPaid, $newStatus, $orderId]);
-            $pdo->prepare('INSERT INTO payments (order_id, method, amount) VALUES (?,?,?)')
-                ->execute([$orderId, $payMethod, $amount]);
-            if ($debtReduce > 0) {
-                $pdo->prepare('UPDATE customers SET debt = GREATEST(0, debt - ?) WHERE id = ?')->execute([$debtReduce, $order['customer_id']]);
-                $pdo->prepare('INSERT INTO customer_debt_entries (customer_id, order_id, amount, note, created_by_id) VALUES (?,?,?,?,?)')
-                    ->execute([$order['customer_id'], $orderId, -$debtReduce, 'Thu nợ đơn hàng', $currentUser['id']]);
+if ($order) {   // don dat truoc co the khong gan khach: van thu tien duoc
+    $trangThaiThu = ['APPROVED', 'PACKED', 'SHIPPED', 'COMPLETED'];
+    if (!in_array($order['status'], $trangThaiThu, true)) {
+        $loi = $order['status'] === 'DRAFT' ? 'Đơn chưa duyệt. Hãy duyệt đơn rồi ghi nhận thu tiền.' : 'Đơn đã hủy nên không thu tiền được.';
+    } elseif (!$ghiNo && $amount <= 0) {
+        $loi = 'Số tiền thu phải lớn hơn 0.';
+    } else {
+        if ($order['customer_id']) canDoiNoKhach($pdo, (int) currentTenantId(), (int) $order['customer_id']);   // tien khach da tra truc tiep truoc day phai tru vao don truoc khi thu them
+        $pdo->beginTransaction();
+        try {
+            // Khóa dòng đơn rồi tính số còn phải trả BÊN TRONG transaction - bấm 2 lần liên tiếp không còn
+            // cùng thấy "còn nợ 400.000" rồi cùng thu 400.000.
+            $lock = $pdo->prepare('SELECT * FROM orders WHERE id = ? FOR UPDATE');
+            $lock->execute([$orderId]);
+            $order = $lock->fetch();
+            if ($order && in_array($order['status'], $trangThaiThu, true)) {
+                if ($ghiNo) {
+                    $thu = ghiNoDonHoanThanh($pdo, $orderId, (int) $currentUser['id']);
+                    if ($thu > 0) logActivity('CUSTOMER_DEBT_ADJUST', 'customer_id=' . (int) $order['customer_id'] . ' ghi thêm nợ ' . money($thu) . ', đơn ' . $order['code'] . ' đã hoàn thành còn thiếu tiền');
+                } else {
+                    $thu = ghiThuDon($pdo, $order, $amount, $payMethod, 'Thu nợ đơn hàng ' . $order['code'], 'Thu nợ đơn hàng', (int) $currentUser['id']);
+                    if ($thu > 0) logActivity('ORDER_PAY', "order_id=$orderId amount=$thu");
+                    else $loi = 'Đơn này đã thanh toán đủ, không ghi thêm khoản thu.';
+                }
             }
-            recordCashbookEntry((int) $order['branch_id'], 'RECEIPT', $amount, 'Thu nợ đơn hàng ' . $order['code'], $payMethod, $currentUser['id'], $orderId);
-            logActivity('ORDER_PAY', "order_id=$orderId amount=$amount");
+            $pdo->commit();
+        } catch (Throwable $ex) {
+            $pdo->rollBack();
+            $loi = loiDeHieu($ex);
         }
-        $pdo->commit();
-    } catch (Throwable $ex) {
-        $pdo->rollBack();
     }
 }
 
-redirect('order_view.php?id=' . $orderId);
+redirect('order_view.php?id=' . $orderId . ($loi ? '&err=' . urlencode($loi) : ''));

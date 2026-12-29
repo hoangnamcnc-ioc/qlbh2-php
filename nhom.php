@@ -43,7 +43,6 @@ $flows = [
 ];
 if ($g === 'Thuế') {
     $T = static fn(string $m, array $x = []) => 'to_khai_thue.php?' . http_build_query(['mau' => $m] + $x);
-    $y = date('Y');
     $thueFlow = [
         ['1. Xem hạn nộp', 'Lịch nghĩa vụ thuế, hạn tờ khai và nộp tiền', [['📅', 'Lịch nghĩa vụ thuế', 'Hạn nộp tờ khai, nộp thuế, đánh dấu đã nộp', 'accounting.php#han-nop']]],
         ['2. Kiểm tra sẵn sàng', 'Việc cần làm trước khi lập tờ khai', [

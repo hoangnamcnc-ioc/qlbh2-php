@@ -68,7 +68,7 @@ $payQr = null;
 if ($order && $order['status'] !== 'CANCELLED') {
     $bank = getSettingForTenant($shopTenantId, 'bank_code', '');
     $acc = getSettingForTenant($shopTenantId, 'bank_account', '');
-    $owe = (float) $order['total_amount'] - (float) $order['paid_amount'];
+    $owe = conPhaiThuCuaDon($pdo, (int) $order['id']);
     if ($bank !== '' && $acc !== '' && $owe > 0) {
         $payQr = ['url' => vietQrUrl($bank, $acc, getSettingForTenant($shopTenantId, 'bank_account_name', ''), $owe, $order['code']), 'amount' => $owe];
     }

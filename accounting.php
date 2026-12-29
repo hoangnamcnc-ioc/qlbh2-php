@@ -97,7 +97,7 @@ if (isset($_GET['export'])) {
     exit;
 }
 
-$lichHan = lichHanThue($nam, $tongDoanhThuNam, $tyLe['quy_dau'], $nhomThue);
+$lichHan = array_merge(viecThueConLaiCuaNam($pdo, $tenantId, $nam - 1), lichHanThue($nam, $tongDoanhThuNam, $tyLe['quy_dau'], $nhomThue));   // to khai quy 4, quyet toan nam truoc den han trong nam nay
 $chuaDatGiam = getSetting('tax_vat_khong_giam', '') === '';   // chua luu lan nao: danh dau san cac nhom hang co ten thuong khong duoc giam
 $canLap = !$vuotNguong && !$namTruocVuot ? ['S1a'] : ($nhomThue === '3' ? ['S2b', 'S2c', 'S2d', 'S2e'] : ['S2a']);
 $dem = $pdo->prepare("SELECT SUM(product_type = 'SERVICE' AND is_active = 1) AS dich_vu, (SELECT COUNT(DISTINCT r.product_id) FROM product_recipes r WHERE r.tenant_id = ?) AS tu_lam FROM products WHERE tenant_id = ?");

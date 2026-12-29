@@ -666,7 +666,7 @@ function sqlConNoPhieuNhap(string $r = 'r'): string
     return "GREATEST(0, $r.total_amount - $r.paid_amount - COALESCE((SELECT SUM(sx.refund_amount) FROM supplier_returns sx WHERE sx.receipt_id = $r.id), 0))";
 }
 
-/** Khoa dong nha cung cap. Moi giao dich dong toi no NCC goi ham nay DAU TIEN de 2 nguoi khong cho khoa lan nhau. */
+/** Khoa dong nha cung cap, tra ve no dang ghi (so am: nha cung cap con phai tra lai tien cho cua hang). Moi giao dich dong toi no NCC goi ham nay DAU TIEN de 2 nguoi khong cho khoa lan nhau. */
 function khoaNhaCungCap(PDO $pdo, int $supplierId): ?float
 {
     $st = $pdo->prepare('SELECT debt FROM suppliers WHERE id = ? FOR UPDATE');
@@ -706,7 +706,7 @@ function canDoiPhieuNhapCu(PDO $pdo, int $tenantId = 0): int
 {
     $st = $pdo->prepare(
         'SELECT s.id FROM suppliers s JOIN stock_receipts r ON r.supplier_id = s.id WHERE (? = 0 OR s.tenant_id = ?)
-         GROUP BY s.id, s.debt HAVING SUM(' . sqlConNoPhieuNhap() . ') > s.debt + 0.01'
+         GROUP BY s.id, s.debt HAVING SUM(' . sqlConNoPhieuNhap() . ') > GREATEST(s.debt, 0) + 0.01'
     );
     $st->execute([$tenantId, $tenantId]);
     $n = 0;
@@ -898,7 +898,7 @@ function createWarrantyCardsForOrder(int $orderId, ?int $customerId, int $create
     }
 }
 
-/** Tự động ghi 1 phiếu thu/chi vào Sổ quỹ khi có dòng tiền thật phát sinh (bán hàng, thu nợ, trả NCC...). */
+/** Tự động ghi 1 phiếu thu/chi vào Sổ quỹ khi có dòng tiền thật phát sinh (bán hàng, thu nợ, trả NCC...). Trả về mã phiếu. */
 function recordCashbookEntry(
     int $branchId,
     string $type,
@@ -908,24 +908,25 @@ function recordCashbookEntry(
     int $createdById,
     ?int $orderId = null,
     ?int $receiptId = null,
-    ?string $nhomChi = null
-): void {
+    ?string $nhomChi = null,
+    ?string $category = null
+): string {
     if ($amount <= 0 || !$branchId) {
-        return;
+        return '';
     }
-    $prefix = $type === 'RECEIPT' ? 'PT' : 'PC';
-    $code = genCode($prefix);
+    $code = genCode($type === 'RECEIPT' ? 'PT' : 'PC');
     db()->prepare(
-        'INSERT INTO cashbook_entries (code, branch_id, type, amount, reason, payment_method, created_by_id, order_id, receipt_id, expense_group, auto_generated) VALUES (?,?,?,?,?,?,?,?,?,?,1)'
-    )->execute([$code, $branchId, $type, $amount, $reason, $paymentMethod, $createdById, $orderId, $receiptId, $nhomChi]);
+        'INSERT INTO cashbook_entries (code, branch_id, type, amount, reason, payment_method, created_by_id, order_id, receipt_id, expense_group, category, auto_generated) VALUES (?,?,?,?,?,?,?,?,?,?,?,1)'
+    )->execute([$code, $branchId, $type, $amount, mb_substr($reason, 0, 255), $paymentMethod, $createdById, $orderId, $receiptId, $nhomChi, $category]);
+    return $code;
 }
 
 /** Phi hang van chuyen giu lai khi chuyen tien thu ho: phieu chi gan voi don nhung la chi phi van chuyen cua cua hang, khong phai tien tra lai khach. */
 const LY_DO_PHI_COD = 'Phí vận chuyển hãng khấu trừ từ COD';
 
 /**
- * Số tiền ĐÃ THU RÒNG của 1 đơn theo từng phương thức thanh toán (thu - chi/hoàn đã ghi sổ quỹ
- * gắn với đơn này), chỉ trả về các phương thức còn dương. Dùng để hoàn tiền khi hủy/trả hàng
+ * Số tiền ĐÃ THU RÒNG của 1 đơn theo từng phương thức thanh toán (các lần khách trả, gồm cả tiền trả nợ được trừ vào đơn,
+ * bớt phần đã chi hoàn lại), chỉ trả về các phương thức còn dương. Dùng để hoàn tiền khi hủy/trả hàng
  * đúng bằng số tiền thật sự đã nhận, không phải số trên giấy tờ.
  */
 function soTienDaThuRongTheoPhuongThuc(PDO $pdo, int $orderId, bool $boQuaPhiShip = false): array
@@ -934,11 +935,11 @@ function soTienDaThuRongTheoPhuongThuc(PDO $pdo, int $orderId, bool $boQuaPhiShi
     // Khi hoan tien tra hang phai tinh theo so khach da tra, neu khong so quy ghi thieu dung phan phi do.
     $loc = $boQuaPhiShip ? " AND NOT (type = 'PAYMENT' AND reason LIKE '" . LY_DO_PHI_COD . "%')" : '';
     $stmt = $pdo->prepare(
-        "SELECT payment_method AS m,
-                SUM(CASE WHEN type = 'RECEIPT' THEN amount ELSE -amount END) AS net
-         FROM cashbook_entries WHERE order_id = ?$loc GROUP BY payment_method"
+        "SELECT x.m, SUM(x.so) AS net FROM (
+            SELECT method AS m, amount AS so FROM payments WHERE order_id = ?
+            UNION ALL SELECT payment_method, -amount FROM cashbook_entries WHERE order_id = ? AND type = 'PAYMENT'$loc) x GROUP BY x.m"
     );
-    $stmt->execute([$orderId]);
+    $stmt->execute([$orderId, $orderId]);
     $result = [];
     foreach ($stmt->fetchAll() as $row) {
         if ((float) $row['net'] > 0) {
@@ -949,12 +950,92 @@ function soTienDaThuRongTheoPhuongThuc(PDO $pdo, int $orderId, bool $boQuaPhiShi
     return $result;
 }
 
+/** Biểu thức SQL phần đã xong của 1 đơn: tiền khách đã trả, bớt tiền đã hoàn khi trả hàng, cộng giá trị hàng đã trả lại. */
+function sqlDaTruVaoDon(string $o = 'o'): string
+{
+    return "($o.paid_amount + COALESCE((SELECT SUM(rx.refund_amount) FROM order_returns rx WHERE rx.order_id = $o.id), 0)
+        - COALESCE((SELECT SUM(cx.amount) FROM cashbook_entries cx WHERE cx.order_id = $o.id AND cx.type = 'PAYMENT' AND cx.reason NOT LIKE '" . LY_DO_PHI_COD . "%'), 0))";
+}
+
+/** Biểu thức SQL số tiền khách CÒN PHẢI TRẢ của 1 đơn. Đơn hủy: 0. */
+function sqlConPhaiThu(string $o = 'o'): string
+{
+    return "IF($o.status = 'CANCELLED', 0, GREATEST(0, $o.total_amount - " . sqlDaTruVaoDon($o) . '))';
+}
+
+function conPhaiThuCuaDon(PDO $pdo, int $orderId): float
+{
+    $st = $pdo->prepare('SELECT ' . sqlConPhaiThu() . ' FROM orders o WHERE o.id = ?');
+    $st->execute([$orderId]);
+    return (float) $st->fetchColumn();
+}
+
+/** Ghi lại trạng thái thanh toán theo số còn phải thu: không còn thiếu là "Đã thanh toán", kể cả khi phần thiếu hết vì khách trả lại hàng. */
+function capNhatTrangThaiThanhToan(PDO $pdo, int $orderId): void
+{
+    $pdo->prepare('UPDATE orders o SET o.payment_status = CASE WHEN ' . sqlConPhaiThu() . " <= 0 THEN 'PAID' WHEN o.paid_amount > 0 THEN 'PARTIAL' ELSE 'UNPAID' END WHERE o.id = ?")
+        ->execute([$orderId]);
+}
+
+/** Tăng (số dương) hoặc giảm (số âm) nợ của khách, kèm 1 dòng lịch sử công nợ. $luc: ngày phát sinh, bỏ trống là bây giờ. */
+function ghiNoKhach(PDO $pdo, int $khachId, ?int $orderId, float $soTien, string $ghiChu, int $userId, ?string $luc = null): void
+{
+    if (abs($soTien) < 0.005) return;
+    $pdo->prepare('UPDATE customers SET debt = GREATEST(0, debt + ?) WHERE id = ?')->execute([$soTien, $khachId]);
+    $pdo->prepare('INSERT INTO customer_debt_entries (customer_id, order_id, amount, note, created_by_id, created_at) VALUES (?,?,?,?,?,?)')
+        ->execute([$khachId, $orderId, $soTien, mb_substr($ghiChu, 0, 255), $userId, $luc ?? date('Y-m-d H:i:s')]);
+}
+
+/** Cộng tiền khách trả vào đơn: đã trả, dòng thanh toán, trạng thái. Sổ quỹ và công nợ do nơi gọi ghi. */
+function congTienVaoDon(PDO $pdo, int $orderId, float $soTien, string $hinhThuc, ?string $luc = null): void
+{
+    $pdo->prepare('UPDATE orders SET paid_amount = paid_amount + ? WHERE id = ?')->execute([$soTien, $orderId]);
+    $pdo->prepare('INSERT INTO payments (order_id, method, amount, paid_at) VALUES (?,?,?,?)')->execute([$orderId, $hinhThuc, $soTien, $luc ?? date('Y-m-d H:i:s')]);
+    capNhatTrangThaiThanhToan($pdo, $orderId);
+}
+
+/**
+ * Ghi nhận tiền khách trả cho 1 đơn (thu ở trang đơn, đối soát COD, chuyển khoản ngân hàng). Gọi trong giao dịch, đã khóa dòng đơn.
+ * Không thu quá số còn phải trả. Công nợ khách chỉ giảm theo số nợ đã ghi của đơn: đơn đặt trước chưa hoàn thành thì chưa ghi nợ.
+ * Trả về số tiền thực ghi.
+ */
+function ghiThuDon(PDO $pdo, array $order, float $soTien, string $hinhThuc, string $lyDo, string $ghiChuNo, int $userId): float
+{
+    $id = (int) $order['id'];
+    $soTien = round(min($soTien, conPhaiThuCuaDon($pdo, $id)), 2);
+    if ($soTien <= 0) return 0.0;
+    $giamNo = $order['customer_id'] ? min($soTien, congNoConLaiCuaDon($pdo, $id)) : 0.0;
+    congTienVaoDon($pdo, $id, $soTien, $hinhThuc);
+    $ma = recordCashbookEntry((int) $order['branch_id'], 'RECEIPT', $soTien, $lyDo, $hinhThuc, $userId, $id);
+    if ($giamNo > 0) ghiNoKhach($pdo, (int) $order['customer_id'], $id, -$giamNo, "$ghiChuNo, phiếu $ma", $userId);
+    return $soTien;
+}
+
 /** Công nợ còn lại của riêng đơn này (tổng các dòng customer_debt_entries gắn với đơn), >= 0. */
 function congNoConLaiCuaDon(PDO $pdo, int $orderId): float
 {
     $stmt = $pdo->prepare('SELECT COALESCE(SUM(amount), 0) FROM customer_debt_entries WHERE order_id = ?');
     $stmt->execute([$orderId]);
     return max(0.0, (float) $stmt->fetchColumn());
+}
+
+const NO_KHI_HOAN_THANH = 'Đơn hoàn thành chưa thanh toán đủ';
+const BO_NO_KHI_LUI = 'Lùi đơn khỏi bước Hoàn thành';
+
+/**
+ * Đơn đã hoàn thành (giao xong hàng) mà khách chưa trả đủ thì phần thiếu phải nằm trong công nợ khách: ghi thêm cho đủ.
+ * Đơn bán tại quầy đã ghi nợ ngay lúc bán nên không đổi. Gọi trong giao dịch, đã khóa dòng đơn. Trả về số vừa ghi.
+ */
+function ghiNoDonHoanThanh(PDO $pdo, int $orderId, int $userId, string $ghiChu = NO_KHI_HOAN_THANH): float
+{
+    $st = $pdo->prepare("SELECT customer_id FROM orders WHERE id = ? AND status = 'COMPLETED'");
+    $st->execute([$orderId]);
+    $khachId = (int) $st->fetchColumn();
+    if (!$khachId) return 0.0;
+    $thieu = round(conPhaiThuCuaDon($pdo, $orderId) - congNoConLaiCuaDon($pdo, $orderId), 2);
+    if ($thieu <= 0) return 0.0;
+    ghiNoKhach($pdo, $khachId, $orderId, $thieu, $ghiChu, $userId);
+    return $thieu;
 }
 
 /**
@@ -973,12 +1054,7 @@ function hoanTacTaiChinhKhiHuyDon(PDO $pdo, array $order, int $userId): void
     }
 
     if ($order['customer_id']) {
-        $debt = congNoConLaiCuaDon($pdo, $orderId);
-        if ($debt > 0) {
-            $pdo->prepare('UPDATE customers SET debt = GREATEST(0, debt - ?) WHERE id = ?')->execute([$debt, $order['customer_id']]);
-            $pdo->prepare('INSERT INTO customer_debt_entries (customer_id, order_id, amount, note, created_by_id) VALUES (?,?,?,?,?)')
-                ->execute([$order['customer_id'], $orderId, -$debt, 'Hủy đơn hàng ' . $order['code'], $userId]);
-        }
+        ghiNoKhach($pdo, (int) $order['customer_id'], $orderId, -congNoConLaiCuaDon($pdo, $orderId), 'Hủy đơn hàng ' . $order['code'], $userId);
         if ($order['status'] === 'COMPLETED') {
             $points = (int) floor((float) $order['total_amount'] / 10000);
             if ($points > 0) {
@@ -1612,16 +1688,16 @@ function veDayTab(array $tabs): string
 function thanhTabThue(string $mau = ''): string
 {
     global $currentFile;
-    $nam = (int) ($_GET['nam'] ?? date('Y'));
+    $nam = preg_match('/^20\d{2}$/', (string) ($_GET['nam'] ?? '')) ? (int) $_GET['nam'] : 0;   // 0: chua chon nam, de trang tu mo ky dang phai khai
     $tabs = [
-        'accounting.php?nam=' . $nam => ['Ước tính & lịch hạn', $currentFile === 'accounting.php'],
-        'so_ke_toan.php?nam=' . $nam => ['Sổ kế toán S1a–S2e', $currentFile === 'so_ke_toan.php'],
+        'accounting.php' . ($nam ? '?nam=' . $nam : '') => ['Ước tính & lịch hạn', $currentFile === 'accounting.php'],
+        'so_ke_toan.php' . ($nam ? '?nam=' . $nam : '') => ['Sổ kế toán S1a–S2e', $currentFile === 'so_ke_toan.php'],
     ];
     foreach (['sansang' => 'Sẵn sàng kê khai', 'tonghop' => 'Tổng hợp theo quý', '01tkn' => 'Thông báo doanh thu', 'dubao' => 'Dự báo ngưỡng', '01cnkd' => 'Tờ khai quý 01/CNKD']
-        + ($nam === 2025 || $nam === 2026 ? ['giam20' => 'Giảm 20% GTGT (NĐ 174)'] : [])
+        + (in_array($nam, [2025, 2026], true) || (!$nam && date('Y-m') <= '2027-01') ? ['giam20' => 'Giảm 20% GTGT (NĐ 174)'] : [])
         + ['02qtt' => 'Quyết toán TNCN', 'thumua' => 'Bảng kê thu mua không hóa đơn', 'giam43' => 'Giảm 30% TNCN (NĐ 398)', 'ddkd' => 'Thông báo địa điểm KD',
         'bkstk' => 'Thông báo số tài khoản', 'bkhtk' => 'Bảng kê tồn kho, máy móc'] as $k => $t) {
-        $tabs['to_khai_thue.php?mau=' . $k . '&nam=' . $nam] = [$t, $currentFile === 'to_khai_thue.php' && $mau === $k];
+        $tabs['to_khai_thue.php?mau=' . $k . ($nam ? '&nam=' . $nam : '')] = [$t, $currentFile === 'to_khai_thue.php' && $mau === $k];
     }
     $tabs['thue_khac.php'] = ['Sổ thuế khác (S3a)', $currentFile === 'thue_khac.php'];
     return veDayTab($tabs);
@@ -1653,13 +1729,13 @@ function kyDaKhoa(string $date): bool
 }
 
 /**
- * Dieu kien SQL cua cac khoan chi kinh doanh: phieu chi nhap tay (khong phai chu rut, chuyen quy noi bo, hoan tien don, tra NCC) va phi hang van chuyen giu lai tu COD.
+ * Dieu kien SQL cua cac khoan chi kinh doanh: phieu chi nhap tay (khong phai chu rut, chuyen quy noi bo, hoan tien don, tra NCC, phieu da huy) va phi hang van chuyen giu lai tu COD.
  * Don COD da huy thi khach chi duoc hoan phan con lai sau phi, tuc khach chiu phi do, nen khong tinh la chi phi cua cua hang.
  */
 function dieuKienChiKinhDoanh(): string
 {
-    return "ce.type = 'PAYMENT' AND (ce.category IS NULL OR ce.category NOT IN ('OWNER_DRAW','OWNER_DEPOSIT','TRANSFER'))
-        AND ((ce.auto_generated = 0 AND ce.order_id IS NULL AND ce.receipt_id IS NULL) 
+    return "ce.type = 'PAYMENT' AND (ce.category IS NULL OR ce.category NOT IN ('OWNER_DRAW','OWNER_DEPOSIT','TRANSFER','HUY'))
+        AND ((ce.auto_generated = 0 AND ce.order_id IS NULL AND ce.receipt_id IS NULL)
           OR (ce.reason LIKE '" . LY_DO_PHI_COD . "%' AND NOT EXISTS (SELECT 1 FROM orders ox WHERE ox.id = ce.order_id AND ox.status = 'CANCELLED')))";
 }
 
@@ -1985,11 +2061,11 @@ function hoanKeKhiHuy(PDO $pdo, int $orderId): void
 function noKhachTuNgay(PDO $pdo, int $tenantId): array
 {
     $st = $pdo->prepare(
-        'SELECT e.customer_id, c.debt, SUM(e.amount) AS so, MIN(e.created_at) AS tu
+        "SELECT e.customer_id, c.debt, SUM(e.amount) AS so, MIN(e.created_at) AS tu
          FROM customer_debt_entries e JOIN customers c ON c.id = e.customer_id
-         WHERE c.tenant_id = ? AND c.debt > 0
+         WHERE c.tenant_id = ? AND c.debt > 0 AND (e.order_id IS NOT NULL OR e.note IS NULL OR e.note NOT LIKE 'Hủy thu nợ%')
          GROUP BY e.customer_id, c.debt, COALESCE(e.order_id, -e.id)
-         HAVING so > 0 ORDER BY e.customer_id, tu DESC'
+         HAVING so > 0 ORDER BY e.customer_id, tu DESC"
     );
     $st->execute([$tenantId]);
     $out = $conLai = [];

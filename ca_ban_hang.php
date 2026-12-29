@@ -11,6 +11,18 @@ require_once __DIR__ . '/inc_auth.php';
 require_once __DIR__ . '/inc_functions.php';
 $currentUser = requireLogin();
 
+/** [thu, chi] tien mat cua chi nhanh tu luc mo ca. Phieu huy cua khoan ghi truoc ca (ky da khoa so nen ghi ngay hom nay) khong tinh: tien do khong ra vao ket trong ca nay. */
+function tienMatTrongCa(PDO $pdo, int $chiNhanh, string $tu): array
+{
+    $st = $pdo->prepare(
+        "SELECT COALESCE(SUM(IF(ce.type = 'RECEIPT', ce.amount, 0)), 0), COALESCE(SUM(IF(ce.type = 'PAYMENT', ce.amount, 0)), 0)
+         FROM cashbook_entries ce LEFT JOIN cashbook_entries g ON ce.code LIKE '%-H' AND g.code = LEFT(ce.code, CHAR_LENGTH(ce.code) - 2)
+         WHERE ce.branch_id = ? AND ce.payment_method = 'CASH' AND ce.created_at >= ? AND (g.id IS NULL OR g.created_at >= ?)"
+    );
+    $st->execute([$chiNhanh, $tu, $tu]);
+    return array_map('floatval', $st->fetch(PDO::FETCH_NUM));
+}
+
 $pdo = db();
 $branchId = effectiveBranchId($currentUser);
 $tenantId = currentTenantId();
@@ -88,20 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($errClose) {
             $error = $errClose;
         } else {
-            $receiptsStmt = $pdo->prepare(
-                "SELECT COALESCE(SUM(amount), 0) FROM cashbook_entries
-                 WHERE branch_id = ? AND type = 'RECEIPT' AND payment_method = 'CASH' AND created_at >= ?"
-            );
-            $receiptsStmt->execute([$branchId, $shift['opened_at']]);
-            $cashReceipts = (float) $receiptsStmt->fetchColumn();
-
-            $paymentsStmt = $pdo->prepare(
-                "SELECT COALESCE(SUM(amount), 0) FROM cashbook_entries
-                 WHERE branch_id = ? AND type = 'PAYMENT' AND payment_method = 'CASH' AND created_at >= ?"
-            );
-            $paymentsStmt->execute([$branchId, $shift['opened_at']]);
-            $cashPayments = (float) $paymentsStmt->fetchColumn();
-
+            [$cashReceipts, $cashPayments] = tienMatTrongCa($pdo, $branchId, $shift['opened_at']);
             $expectedCash = (float) $shift['opening_cash'] + $cashReceipts - $cashPayments;
             $difference = $countedCash - $expectedCash;
 
@@ -135,20 +134,7 @@ $openShift = $openStmt->fetch();
 
 $expectedNow = null;
 if ($openShift) {
-    $receiptsStmt = $pdo->prepare(
-        "SELECT COALESCE(SUM(amount), 0) FROM cashbook_entries
-         WHERE branch_id = ? AND type = 'RECEIPT' AND payment_method = 'CASH' AND created_at >= ?"
-    );
-    $receiptsStmt->execute([$branchId, $openShift['opened_at']]);
-    $cashReceiptsNow = (float) $receiptsStmt->fetchColumn();
-
-    $paymentsStmt = $pdo->prepare(
-        "SELECT COALESCE(SUM(amount), 0) FROM cashbook_entries
-         WHERE branch_id = ? AND type = 'PAYMENT' AND payment_method = 'CASH' AND created_at >= ?"
-    );
-    $paymentsStmt->execute([$branchId, $openShift['opened_at']]);
-    $cashPaymentsNow = (float) $paymentsStmt->fetchColumn();
-
+    [$cashReceiptsNow, $cashPaymentsNow] = tienMatTrongCa($pdo, $branchId, $openShift['opened_at']);
     $expectedNow = (float) $openShift['opening_cash'] + $cashReceiptsNow - $cashPaymentsNow;
 }
 

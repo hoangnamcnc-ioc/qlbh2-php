@@ -35,6 +35,7 @@ if ($order) {
                     $points = (int) floor((float) $order['total_amount'] / 10000);
                     $pdo->prepare('UPDATE customers SET loyalty_points = loyalty_points + ? WHERE id = ?')
                         ->execute([$points, $order['customer_id']]);
+                    ghiNoDonHoanThanh($pdo, $orderId, (int) $currentUser['id']);
                 }
             }
 

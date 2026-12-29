@@ -1,57 +1,15 @@
 # Phan so ke toan / quy / bien the / bang luong cua regression_test.sh, tinh bang mot cua hang thu rieng ('ZZTEST Reg', bo test tu xoa):
 #   python tools/so_ke_toan_test.py https://app.kt-soft.vn
 # Moi dong in ra: ten <TAB> mong doi <TAB> thuc te. So mong doi deu tinh tay tu cac chung tu tao trong kich ban nay.
-import datetime
-import html
-import http.cookiejar
 import io
-import json
 import random
 import re
 import sys
 import urllib.parse
-import urllib.request
 import zipfile
 
-A = sys.argv[1].rstrip('/') + '/'
-web = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-NAY = datetime.date.today()
-NAM, D = NAY.year, NAY.isoformat()
-
-
-def in_ra(ten, mong, thuc):
-    print(ten, *(str(x) if x != '' else '-' for x in (mong, thuc)), sep='\t')
-
-
-def tai(u, d=None, dau=None):
-    if isinstance(d, (dict, list)):
-        d = urllib.parse.urlencode(d).encode()
-    with web.open(urllib.request.Request(A + u, d, dau or {}), timeout=60) as r:
-        return r.read(), r.geturl()
-
-
-def trang(u, d=None):
-    return tai(u, d)[0].decode('utf-8', 'replace')
-
-
-def gui(u, d, tu=None):
-    ma = re.search(r'name="csrf" value="([^"]+)', trang(tu or u))[1]
-    return trang(u, [('csrf', ma)] + list(d.items() if isinstance(d, dict) else d))
-
-
-def chu(h):
-    h = re.sub(r'<(script|style).*?</\1>', '', h, flags=re.S)
-    return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', h)))
-
-
-def tien(n):
-    return f'{round(n):,}'.replace(',', '.')
-
-
-def so(s):
-    s = s.strip()
-    v = float(s.strip('()').replace('.', '').replace(',', '.'))
-    return -v if s.startswith('(') else v
+sys.dont_write_bytecode = True
+from thu_web import A, D, NAM, NAY, ban, chu, gui, hang, html, in_ra, json, lap_cua_hang, mot_tra, so, tai, the, tien, tim, trang
 
 
 def bang(**k):
@@ -67,39 +25,10 @@ def o_so(b, dau):
     return next((so(d[-1]) for _, d in b if any(dau in x for x in d)), None)
 
 
-def the(h, ten):
-    m = re.search(re.escape(ten) + r' [+-]?([\d.]+)', chu(h))
-    return m[1] if m else '?'
-
-
 # ---- cua hang thu, 3 mat hang
-gui('dang-ky.php', {'company_name': 'ZZTEST Reg', 'admin_name': 'ZZ So', 'email': f'zzreg_so{random.randint(1, 10**9)}@example.com', 'phone': '',
-                    'password': 'Test1234', 'accept_terms': 1})
-
-
-def hang(ten, ma, ban, von, ton, **k):
-    gui('product_form.php', {'name': ten, 'sku': ma, 'product_type': 'PRODUCT', 'unit': 'cai', 'sell_price': ban, 'cost_price': von, 'initial_qty': ton, 'is_active': 1, **k})
-    return tim(ma)[0]['id']
-
-
-def tim(ma):
-    return [x for x in json.loads(trang('pos_search.php?q=' + ma)) if x['sku'].startswith(ma)]
-
-
+lap_cua_hang('ZZ So')
 TRA = hang('Tra sua so', 'SOTRA', 20000, 12000, 100)
 MAY = hang('May cong nghiep so', 'SOMAY', 1500000000, 1000000000, 2)
-ma_pos = re.search(r'csrfToken = "([^"]+)"', trang('pos.php'))[1]
-
-
-def ban(sp, sl, gia, **k):
-    d = dict(csrf=ma_pos, payment_method='CASH', confirm_duplicate=True, items=[dict(product_id=sp, variant_id=k.pop('bt', None), quantity=sl, unit_price=gia)], **k)
-    return json.loads(tai('pos_checkout.php', json.dumps(d).encode(), {'Content-Type': 'application/json'})[0])
-
-
-def mot_tra(don, sl):
-    h = trang('order_return_form.php?q=' + don['code'])
-    gui('order_return_form.php', {'order_id': don['order_id'], re.search(r'qty\[\d+\]', h)[0]: sl, 'reason': 'reg'}, 'order_return_form.php?q=' + don['code'])
-
 
 # ---- ban 5, khach tra 1: doanh thu 80.000, lai gop 32.000, moi trang mot so
 mot_tra(ban(TRA, 5, 20000), 1)
@@ -229,5 +158,9 @@ gui('hoa_don.php?tab=purchase', {'action': 'add', 'direction': 'PURCHASE', 'symb
 in_ra('so hoa don mua vao: nhan ma so thue 12 so', 1, int('001099012345' in chu(trang(f'hoa_don.php?tab=purchase&nam={NAM}'))))
 gui(f'nhan_su.php?id={tv}', {'user_id': tv, 'contract_type': 'SEASONAL', 'insured': 0, 'insured_salary': 0, 'region': 1, 'dependents': 0, 'annual_leave_days': 0, 'tax_code': '079200001234'})
 in_ra('ho so nhan vien: nhan ma so thue 12 so', 1, int('079200001234' in trang(f'nhan_su.php?id={tv}')))
+
+# ---- sang nam moi: lich han van con viec khai cua nam truoc (to khai quy 4 hoac thong bao doanh thu)
+k = chu(trang(f'accounting.php?nam={NAM + 1}'))
+in_ra('mo nam sau: lich han con viec khai cua nam nay', 1, int(f'Quý 4/{NAM} ' in k or f'Thông báo doanh thu năm {NAM} ' in k))
 
 in_ra('doi chieu so lieu: khong bao lech', 1, int('Không phát hiện chỗ nào lệch' in trang('doi_chieu.php')))

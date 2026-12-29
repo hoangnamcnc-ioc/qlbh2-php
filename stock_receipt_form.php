@@ -150,6 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if ($supplierId) {
                     $pdo->prepare('UPDATE suppliers SET debt = debt + ? WHERE id = ?')->execute([$total - $paidAmount, $supplierId]);
+                    truNoVaoPhieuNhap($pdo, (int) $supplierId);   // nha cung cap con phai tra lai tien hang lan truoc: tru luon vao phieu nay
                 }
 
                 if ($paidAmount > 0) {

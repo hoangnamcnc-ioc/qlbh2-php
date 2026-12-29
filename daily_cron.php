@@ -13,6 +13,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/inc_functions.php';
+require_once __DIR__ . '/inc_cong_no.php';
 require_once __DIR__ . '/inc_mail.php';
 // sendDailyReportForTenant()/sendBackupEmailForTenant() nam trong inc_auth.php (canh
 // maybeSendWeeklyReport()) - phai nap file nay, khac backup_cron.php chi can inc_functions.php
@@ -81,6 +82,8 @@ if ($loi) {
 
 // Tien tra no NCC truoc day chua tru vao phieu nhap: can doi lai (chay lai nhieu lan khong doi ket qua).
 echo 'Can doi phieu nhap: ' . canDoiPhieuNhapCu($pdo) . " nha cung cap.\n";
+// Tien khach tra no truc tiep truoc day chua tru vao don nao: tuong tu.
+echo 'Can doi no khach: ' . canDoiNoKhach($pdo) . " khach.\n";
 
 // Gui lai cac email dang cho trong hang doi (SMTP chap chon truoc do).
 $flushed = mailQueueFlush(20);

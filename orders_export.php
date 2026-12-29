@@ -28,7 +28,7 @@ $pdo = db();
 $currentUser = currentUser();
 $tenantId = currentTenantId();
 
-$sql = 'SELECT o.*, c.name AS customer_name, c.phone AS customer_phone, u.name AS staff_name,
+$sql = 'SELECT o.*, ' . sqlConPhaiThu() . ' AS con_lai, c.name AS customer_name, c.phone AS customer_phone, u.name AS staff_name,
                b.name AS branch_name, sc.name AS channel_name, os.name AS source_name
         FROM orders o
         JOIN branches b ON b.id = o.branch_id
@@ -76,12 +76,11 @@ $stmt->execute($params);
 $orders = $stmt->fetchAll();
 
 $rows = [[
-    'ma_don_hang', 'ngay_tao', 'khach_hang', 'dien_thoai', 'chi_nhanh', 'nhan_vien_ban',
-    'kenh_ban', 'nguon', 'trang_thai', 'thanh_toan',
-    'tien_hang', 'chiet_khau', 'phi_giao_hang', 'tong_tien', 'da_thu', 'con_lai', 'ghi_chu',
+    'Mã đơn hàng', 'Ngày tạo', 'Khách hàng', 'Số điện thoại', 'Chi nhánh', 'Nhân viên bán',
+    'Kênh bán', 'Nguồn', 'Trạng thái', 'Thanh toán',
+    'Tiền hàng', 'Chiết khấu', 'Phí giao hàng', 'Tổng tiền', 'Đã thu', 'Còn phải thu', 'Ghi chú',
 ]];
 foreach ($orders as $o) {
-    $conLai = (float) $o['total_amount'] - (float) $o['paid_amount'];
     $rows[] = [
         $o['code'],
         $o['created_at'],
@@ -92,13 +91,13 @@ foreach ($orders as $o) {
         $o['channel_name'] ?: '',
         $o['source_name'] ?: ($o['source'] ?: ''),
         $statusLabels[$o['status']] ?? $o['status'],
-        $paymentStatusLabels[$o['payment_status']] ?? $o['payment_status'],
+        $o['status'] === 'CANCELLED' ? '' : ($paymentStatusLabels[$o['payment_status']] ?? $o['payment_status']),
         $o['sub_total'],
         $o['discount'],
         $o['shipping_fee'],
         $o['total_amount'],
         $o['paid_amount'],
-        $conLai,
+        $o['con_lai'],
         $o['note'] ?: '',
     ];
 }

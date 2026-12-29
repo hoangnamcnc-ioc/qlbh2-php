@@ -114,6 +114,10 @@ $paperWidth = $paperWidthMm === '58mm' ? '260px' : '380px';
     <?php if ($order['shipping_fee'] > 0): ?><tr><td>Phí giao hàng</td><td class="text-right"><?= money($order['shipping_fee']) ?></td></tr><?php endif; ?>
     <?php $lamTron = (float) $order['total_amount'] - ((float) $order['sub_total'] - (float) $order['discount'] + (float) $order['shipping_fee']); if (abs($lamTron) >= 0.5): ?><tr><td>Làm tròn</td><td class="text-right"><?= money($lamTron) ?></td></tr><?php endif; ?>
     <tr class="total-row"><td>KHÁCH PHẢI TRẢ</td><td class="text-right"><?= money($order['total_amount']) ?></td></tr>
+    <?php if (($conPhaiThu = conPhaiThuCuaDon($pdo, $id)) > 0): ?>
+      <tr><td>Đã thanh toán</td><td class="text-right"><?= money($order['total_amount'] - $conPhaiThu) ?></td></tr>
+      <tr class="total-row"><td>CÒN PHẢI TRẢ</td><td class="text-right"><?= money($conPhaiThu) ?></td></tr>
+    <?php endif; ?>
   </table>
   <div class="line"></div>
   <p class="center"><?= e(getSetting('print_footer_note', 'Cảm ơn quý khách!')) ?></p>

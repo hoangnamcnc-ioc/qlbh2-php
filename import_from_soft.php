@@ -142,7 +142,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $code = genCode('KH');
                 $pdo->prepare(
                     'INSERT INTO customers (code, name, phone, address, group_id, debt, loyalty_points, tenant_id) VALUES (?,?,?,?,?,?,?,?)'
-                )->execute([$code, $ten, $sdt, $kh['dia_chi'] ?? null, $groupId, (float) ($kh['cong_no'] ?? 0), (int) ($kh['diem_tich_luy'] ?? 0), $tenantId]);
+                )->execute([$code, $ten, $sdt, $kh['dia_chi'] ?? null, $groupId, 0, (int) ($kh['diem_tich_luy'] ?? 0), $tenantId]);
+                ghiNoKhach($pdo, (int) $pdo->lastInsertId(), null, max(0.0, (float) ($kh['cong_no'] ?? 0)), 'Nợ cũ: chuyển từ QLBH-SOFT', (int) $currentUser['id']);
                 if ($sdt !== null) $phoneSet[$sdt] = true;
                 $result['khach_hang']['them']++;
             }
@@ -235,7 +236,7 @@ require_once __DIR__ . '/inc_header.php';
     <b>Đã nhập xong.</b>
     <ul style="margin:8px 0 0;padding-left:20px;">
       <li>Danh mục: thêm <?= $result['danh_muc']['them'] ?>, bỏ qua (trùng) <?= $result['danh_muc']['bo_qua'] ?></li>
-      <li>Nhà cung cấp: thêm <?= $result['nha_cung_cap']['them'] ?>, bỏ qua (trùng) <?= $result['nha_cung_cap']['bo_qua'] ?></li>
+      <li>Nhà cung cấp: thêm <?= $result['nha_cung_cap']['them'] ?>, bỏ qua (trùng) <?= $result['nha_cung_cap']['bo_qua'] ?>. Tệp không có số đang nợ nhà cung cấp: ghi ở trang từng nhà cung cấp, khung "Nợ cũ và điều chỉnh".</li>
       <li>Nhóm khách hàng: thêm <?= $result['nhom_khach_hang']['them'] ?>, bỏ qua (trùng) <?= $result['nhom_khach_hang']['bo_qua'] ?></li>
       <li>Khách hàng: thêm <?= $result['khach_hang']['them'] ?>, bỏ qua (trùng SĐT) <?= $result['khach_hang']['bo_qua'] ?></li>
       <li>Hàng hóa: thêm <?= $result['san_pham']['them'] ?>, bỏ qua (trùng mã/tên) <?= $result['san_pham']['bo_qua'] ?></li>

@@ -181,9 +181,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($newTotal < $paid) {
                 throw new RuntimeException('Tổng đơn mới (' . money($newTotal) . ') thấp hơn số tiền đã thu (' . money($paid) . '). Hãy hoàn tiền/tạo phiếu trả hàng thay vì giảm đơn.');
             }
-            $payStatus = $paid >= $newTotal && $newTotal > 0 ? 'PAID' : ($paid > 0 ? 'PARTIAL' : 'UNPAID');
-            $pdo->prepare('UPDATE orders SET sub_total = ?, discount = ?, total_amount = ?, payment_status = ? WHERE id = ?')
-                ->execute([$subTotal, $discount, $newTotal, $payStatus, $id]);
+            $pdo->prepare('UPDATE orders SET sub_total = ?, discount = ?, total_amount = ? WHERE id = ?')
+                ->execute([$subTotal, $discount, $newTotal, $id]);
+            capNhatTrangThaiThanhToan($pdo, $id);
 
             // Cong no khach: don da ghi no thi no cua don tang/giam dung bang phan tong tien thay doi.
             if ($order['customer_id'] && $order['status'] !== 'DRAFT') {
@@ -192,12 +192,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $tracked->execute([$id]);
                 $delta = $newTotal - $oldTotal;
                 if ((int) $tracked->fetchColumn() > 0 && $delta != 0) {
-                    $delta = $delta < 0 ? -min($orderDebt, -$delta) : $delta;
-                    if ($delta != 0) {
-                        $pdo->prepare('UPDATE customers SET debt = GREATEST(0, debt + ?) WHERE id = ?')->execute([$delta, $order['customer_id']]);
-                        $pdo->prepare('INSERT INTO customer_debt_entries (customer_id, order_id, amount, note, created_by_id) VALUES (?,?,?,?,?)')
-                            ->execute([$order['customer_id'], $id, $delta, 'Điều chỉnh sản phẩm đơn ' . $order['code'], $currentUser['id']]);
-                    }
+                    ghiNoKhach($pdo, (int) $order['customer_id'], $id, $delta < 0 ? -min($orderDebt, -$delta) : $delta, 'Điều chỉnh sản phẩm đơn ' . $order['code'], (int) $currentUser['id']);
                 }
             }
 

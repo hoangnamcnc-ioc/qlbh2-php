@@ -218,7 +218,7 @@ $qs = static fn(array $extra = []) => http_build_query(array_merge(['from' => $f
     <?php if (!$rows): ?><tr><td colspan="6" class="muted" style="text-align:center;padding:24px;">Không có khoản chi nào trong kỳ này.</td></tr><?php endif; ?>
     <?php foreach ($rows as $en): $khoa = kyDaKhoa($en['created_at']); ?>
       <tr>
-        <td style="white-space:nowrap;"><?= e(date('d/m/Y', strtotime($en['created_at']))) ?><div class="muted" style="font-size:11px;"><?= e($en['code']) ?></div></td>
+        <td style="white-space:nowrap;"><?= e(date('d/m/Y', strtotime($en['created_at']))) ?><div style="font-size:11px;"><a href="cashbook.php?phieu=<?= urlencode($en['code']) ?>" title="Xem hoặc hủy phiếu"><?= e($en['code']) ?></a></div></td>
         <td class="xep-ten"><?= e($en['reason']) ?><div class="muted" style="font-size:11px;"><?= e($en['branch_name']) ?></div>
           <?php foreach ($canhBao[$en['id']] ?? [] as $w): ?><div style="font-size:12px;color:#b45309;margin-top:2px;">⚠ <?= e($w) ?></div><?php endforeach; ?>
           <?php if ($en['deductible'] !== null && (int) $en['deductible'] === 1 && !(int) $en['has_document']): ?><div style="font-size:12px;color:#92400e;">Chưa có hóa đơn, chứng từ</div><?php endif; ?></td>

@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/inc_auth.php';
 require_once __DIR__ . '/inc_functions.php';
+require_once __DIR__ . '/inc_cong_no.php';
 $currentUser = requireLogin();
 
 $pdo = db();
@@ -13,6 +14,7 @@ $stmt = $pdo->prepare(
 $stmt->execute([$id, $tenantId]);
 $customer = $stmt->fetch();
 if (!$customer) redirect('customers.php');
+canDoiNoKhach($pdo, (int) $tenantId, $id);
 
 $stmt = $pdo->prepare(
     "SELECT * FROM orders WHERE customer_id = ? ORDER BY created_at DESC LIMIT 50"
@@ -29,37 +31,20 @@ $totalSpent = tongMuaCuaKhach($pdo, $id);
 $debtError = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['amount'])) {
     checkCsrf();
-    $amount = postFloat('amount');
     $collectMethod = in_array($_POST['method'] ?? '', ['CASH', 'BANK_TRANSFER', 'CARD', 'QR_CODE'], true) ? $_POST['method'] : 'CASH';
-    $pdo->beginTransaction();
-    try {
-        // Khóa dòng khách và đọc lại công nợ BÊN TRONG transaction - 2 lần bấm gần nhau không còn
-        // cùng vượt qua kiểm tra "số thu <= công nợ" rồi cùng trừ nợ.
-        $lock = $pdo->prepare('SELECT debt FROM customers WHERE id = ? AND tenant_id = ? FOR UPDATE');
-        $lock->execute([$id, currentTenantId()]);
-        $currentDebt = (float) $lock->fetchColumn();
-        $collectBranchId = chiNhanhGhiPhieu($currentUser);
-        if ($amount <= 0 || $amount > $currentDebt) {
-            $pdo->rollBack();
-            $debtError = 'Số tiền phải lớn hơn 0 và không vượt quá số đang nợ.';
-        } elseif (!$collectBranchId) {
-            $pdo->rollBack();
-            $debtError = LOI_CHUA_CO_CHI_NHANH;
-        } else {
-            $pdo->prepare('UPDATE customers SET debt = debt - ? WHERE id = ?')->execute([$amount, $id]);
-            $pdo->prepare('INSERT INTO customer_debt_entries (customer_id, amount, note, created_by_id) VALUES (?,?,?,?)')
-                ->execute([$id, -$amount, 'Thu nợ trực tiếp', $currentUser['id']]);
-            recordCashbookEntry($collectBranchId, 'RECEIPT', $amount, 'Thu nợ trực tiếp KH ' . $customer['name'], $collectMethod, $currentUser['id']);
-            logActivity('CUSTOMER_DEBT_PAY', "customer_id=$id amount=$amount");
-            $pdo->commit();
-            redirect('customer_view.php?id=' . $id);
-        }
-    } catch (Throwable $ex) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-        $debtError = 'Không ghi nhận được khoản thu, vui lòng thử lại.';
+    $kq = thuNoKhach($pdo, $id, postFloat('amount'), $collectMethod, chiNhanhGhiPhieu($currentUser), (int) $currentUser['id']);
+    if (isset($kq['loi'])) {
+        $debtError = $kq['loi'];
+    } else {
+        $_SESSION['bao_thu_no'] = thongBaoThuNo(postFloat('amount'), $customer['name'], $kq['ma'], $kq['tru']);
+        redirect('customer_view.php?id=' . $id);
     }
+}
+$adjustError = null;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'dieu_chinh_no' && isManagerTier()) {
+    checkCsrf();
+    $adjustError = dieuChinhNoKhach($pdo, $id, ($_POST['chieu'] ?? '') !== 'giam', postFloat('so_tien'), post('ngay'), mb_substr(post('ly_do'), 0, 200), (int) $currentUser['id']);
+    if ($adjustError === null) redirect('customer_view.php?id=' . $id . '#lich-su-no');
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
@@ -105,7 +90,7 @@ $debtEntries = $pdo->prepare(
     'SELECT de.*, o.code AS order_code, u.name AS created_by_name FROM customer_debt_entries de
      LEFT JOIN orders o ON o.id = de.order_id
      JOIN users u ON u.id = de.created_by_id
-     WHERE de.customer_id = ? ORDER BY de.created_at DESC LIMIT 50'
+     WHERE de.customer_id = ? ORDER BY de.created_at DESC, de.id DESC LIMIT 50'
 );
 $debtEntries->execute([$id]);
 $debtEntries = $debtEntries->fetchAll();
@@ -132,12 +117,17 @@ foreach ($tiers as $t) {
 $genderLabels = ['MALE' => 'Nam', 'FEMALE' => 'Nữ', 'OTHER' => 'Khác'];
 $paymentLabels = ['CASH' => 'Tiền mặt', 'BANK_TRANSFER' => 'Chuyển khoản', 'CARD' => 'Quẹt thẻ', 'QR_CODE' => 'Quét mã QR'];
 
+$khoanNo = (float) $customer['debt'] > 0 ? khoanNoCuaKhach($pdo, $id, (float) $customer['debt']) : [];
+$baoThuNo = $_SESSION['bao_thu_no'] ?? null;
+unset($_SESSION['bao_thu_no']);
+
 require_once __DIR__ . '/inc_header.php';
 ?>
 
 <a href="customers.php" class="muted" style="font-size:14px;">← Danh sách khách hàng</a>
 <h1 style="font-size:24px;font-weight:600;margin:8px 0 0;"><?= e($customer['name']) ?></h1>
 <p class="muted" style="font-family:monospace;margin:0 0 24px;"><?= e($customer['code']) ?></p>
+<?php if ($baoThuNo): ?><div class="alert alert-success"><?= $baoThuNo ?></div><?php endif; ?>
 
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-bottom:24px;">
   <div class="card">
@@ -181,11 +171,45 @@ require_once __DIR__ . '/inc_header.php';
     <div><label style="font-size:12px;">Hình thức</label><select name="method" style="padding:8px;border:1px solid #cbd5e1;border-radius:6px;"><option value="CASH">Tiền mặt</option><option value="BANK_TRANSFER">Chuyển khoản</option><option value="CARD">Quẹt thẻ</option><option value="QR_CODE">Quét mã QR</option></select></div>
     <button type="submit" class="btn" style="background:#059669;">Ghi nhận thu</button>
   </form>
+  <p class="muted" style="font-size:13px;margin:14px 0 6px;">Nợ gồm <?= count($khoanNo) ?> khoản. Tiền thu trừ vào khoản cũ nhất trước; muốn trả đúng một đơn thì mở đơn đó.</p>
+  <table class="bang-gon" style="max-width:560px;">
+    <thead><tr><th>Khoản nợ</th><th>Từ ngày</th><th class="text-right">Còn nợ</th></tr></thead>
+    <tbody>
+      <?php foreach (array_slice($khoanNo, 0, 20) as $k): ?>
+        <tr>
+          <td><?php if ($k['order_id']): ?>Đơn <a href="order_view.php?id=<?= (int) $k['order_id'] ?>" style="font-family:monospace;"><?= e($k['code']) ?></a><?php else: ?>Nợ cũ (không theo đơn)<?php endif; ?></td>
+          <td class="muted"><?= $k['tu'] ? date('d/m/Y', strtotime($k['tu'])) : '—' ?></td>
+          <td class="text-right" style="font-weight:600;"><?= money($k['no']) ?></td>
+        </tr>
+      <?php endforeach; ?>
+      <?php if (count($khoanNo) > 20): ?><tr><td colspan="3" class="muted">và <?= count($khoanNo) - 20 ?> khoản khác</td></tr><?php endif; ?>
+    </tbody>
+  </table>
 </div>
 <?php endif; ?>
 
+<?php if (isManagerTier()): ?>
+<details class="card" id="no-cu" style="margin-bottom:24px;max-width:640px;" <?= $adjustError ? 'open' : '' ?>>
+  <summary style="cursor:pointer;font-size:14px;font-weight:600;">Nợ cũ và điều chỉnh</summary>
+  <p class="muted" style="font-size:13px;margin:10px 0;">Dùng cho khoản khách nợ từ trước khi dùng phần mềm hoặc nợ quên ghi. Không phải tiền thu, chi nên không ghi sổ quỹ, không tính doanh thu. Nợ của đơn hàng thì mở đơn để sửa chiết khấu, trả hàng hoặc hủy đơn.</p>
+  <?php if ($adjustError): ?><div class="alert alert-error"><?= e($adjustError) ?></div><?php endif; ?>
+  <form method="post">
+    <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="dieu_chinh_no">
+    <div class="grid-2">
+      <div class="field"><label for="no-chieu">Việc cần làm</label><select class="input" id="no-chieu" name="chieu"><option value="tang">Ghi thêm nợ cũ</option><option value="giam" <?= ($_POST['chieu'] ?? '') === 'giam' ? 'selected' : '' ?>>Giảm nợ cũ</option></select></div>
+      <div class="field"><label for="no-tien">Số tiền</label><input class="input" id="no-tien" type="number" name="so_tien" min="1" required value="<?= e(post('so_tien')) ?>"></div>
+    </div>
+    <div class="grid-2">
+      <div class="field"><label for="no-ngay">Nợ từ ngày</label><input class="input" id="no-ngay" type="date" name="ngay" max="<?= date('Y-m-d') ?>" required value="<?= e(post('ngay') ?: date('Y-m-d')) ?>"></div>
+      <div class="field"><label for="no-ly-do">Lý do</label><input class="input" id="no-ly-do" name="ly_do" required maxlength="200" value="<?= e(post('ly_do')) ?>" placeholder="vd: Nợ sổ tay trước khi dùng phần mềm"></div>
+    </div>
+    <button type="submit" class="btn btn-secondary">Lưu điều chỉnh</button>
+  </form>
+</details>
+<?php endif; ?>
+
 <?php if ($debtEntries): ?>
-<h2 style="font-size:18px;font-weight:600;margin:0 0 12px;">Lịch sử công nợ</h2>
+<h2 id="lich-su-no" style="font-size:18px;font-weight:600;margin:0 0 12px;">Lịch sử công nợ</h2>
 <div class="card" style="padding:0;overflow-x:auto;margin-bottom:24px;">
   <table class="xep-dt" data-ten="1">
     <thead><tr><th>Thời gian</th><th>Nội dung</th><th>Đơn hàng</th><th>Người thực hiện</th><th class="text-right">Số tiền</th></tr></thead>
@@ -193,7 +217,7 @@ require_once __DIR__ . '/inc_header.php';
       <?php foreach ($debtEntries as $de): ?>
         <tr>
           <td class="muted"><?= date('d/m/Y H:i', strtotime($de['created_at'])) ?></td>
-          <td><?= e($de['note']) ?></td>
+          <td><?= ghiChuNo($de['note']) ?></td>
           <td><?php if ($de['order_code']): ?><a href="order_view.php?id=<?= (int) $de['order_id'] ?>" style="font-family:monospace;"><?= e($de['order_code']) ?></a><?php else: ?>—<?php endif; ?></td>
           <td class="muted"><?= e($de['created_by_name']) ?></td>
           <td class="text-right" style="font-weight:600;<?= $de['amount'] > 0 ? 'color:#dc2626;' : 'color:#059669;' ?>">
@@ -272,8 +296,8 @@ require_once __DIR__ . '/inc_header.php';
         <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
         <input type="hidden" name="action" value="add_address">
         <div class="grid-2">
-          <input class="input" name="recipient_name" placeholder="Tên người nhận" style="margin-bottom:8px;">
-          <input class="input" name="addr_phone" inputmode="tel" placeholder="SĐT người nhận" style="margin-bottom:8px;">
+          <input class="input" name="recipient_name" placeholder="Tên người nhận" aria-label="Tên người nhận" style="margin-bottom:8px;">
+          <input class="input" name="addr_phone" inputmode="tel" placeholder="SĐT người nhận" aria-label="SĐT người nhận" style="margin-bottom:8px;">
         </div>
         <input class="input" name="address" placeholder="Địa chỉ *" style="margin-bottom:8px;">
         <label style="font-weight:400;font-size:12px;"><input type="checkbox" name="is_default"> Đặt làm mặc định</label>

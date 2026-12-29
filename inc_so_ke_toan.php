@@ -665,3 +665,32 @@ function lichHanThue(int $nam, float $doanhThuNam, ?int $quyDau, string $nhomThu
     $ds[] = [$nam . 'QT', "$sau-03-31", "Quyết toán thuế TNCN năm $nam (mẫu 02/CNKD-TNCN-QTT)", $doanhThuNam > THUE_NGUONG && $nhomThue === '3', 'chỉ hộ tính TNCN theo thu nhập'];
     return array_map(static fn($x) => ['key' => $x[0], 'han' => $x[1], 'ten' => $x[2], 'bat_buoc' => $x[3], 'ghi_chu' => $x[4], 'xong' => getSetting('tax_done_' . $x[0], '')], $ds);
 }
+
+/** Cac viec phai lam cua nam $nam con han trong nam sau: to khai quy 4, thong bao doanh thu, quyet toan. Nam do chua ban gi, hoac truoc 2026 (chua khai theo mau nay) thi khong co. */
+function viecThueConLaiCuaNam(PDO $pdo, int $tenantId, int $nam): array
+{
+    $thang = $nam < 2026 ? [] : doanhThuThangNganh($pdo, $tenantId, $nam);
+    $tong = array_sum(array_map('array_sum', $thang));
+    if ($tong <= 0) return [];
+    $quyDau = thueTyLeCaNam($thang, true, doanhThuGiamThang($pdo, $tenantId, $nam))['quy_dau'];
+    return array_values(array_filter(lichHanThue($nam, $tong, $quyDau, getSetting('accounting_tax_group', '2') === '3' ? '3' : '2'),
+        static fn($h) => $h['bat_buoc'] && $h['han'] > "$nam-12-31"));
+}
+
+/** Viec khai thue den han trong 20 ngay toi hoac qua han chua qua 30 ngay ma chua danh dau da nop. Ngoai cac khoang do khong tinh doanh thu nen khong lam cham trang chu. */
+function viecThueSapDenHan(PDO $pdo, int $tenantId): array
+{
+    $tu = date('Y-m-d', strtotime('-30 days'));
+    $den = date('Y-m-d', strtotime('+20 days'));
+    $gan = static fn(array $h): bool => $h['bat_buoc'] && !$h['xong'] && $h['han'] >= $tu && $h['han'] <= $den;
+    $kq = [];
+    foreach ([(int) date('Y') - 1, (int) date('Y')] as $nam) {
+        if ($nam < 2026 || !array_filter(array_merge(lichHanThue($nam, THUE_NGUONG + 1, 1, '3'), lichHanThue($nam, 0, null, '2')), $gan)) continue;
+        $thang = doanhThuThangNganh($pdo, $tenantId, $nam);
+        $tong = array_sum(array_map('array_sum', $thang));
+        if ($tong <= 0) continue;
+        $quyDau = thueTyLeCaNam($thang, true, doanhThuGiamThang($pdo, $tenantId, $nam))['quy_dau'];
+        array_push($kq, ...array_filter(lichHanThue($nam, $tong, $quyDau, getSetting('accounting_tax_group', '2') === '3' ? '3' : '2'), $gan));
+    }
+    return $kq;
+}

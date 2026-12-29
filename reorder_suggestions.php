@@ -95,7 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
 }
 
 if (isset($_GET['export']) && $suggestions) {
-    $rows = [['sku', 'ten_san_pham', 'don_vi', 'ton_hien_co', 'dinh_muc_toi_thieu', 'ban_30_ngay_qua', 'so_luong_de_nghi_nhap']];
+    $rows = [['Mã hàng', 'Tên sản phẩm', 'Đơn vị tính', 'Tồn hiện có', 'Tồn tối thiểu', 'Bán 30 ngày qua', 'Số lượng đề nghị nhập']];
     foreach ($suggestions as $s) {
         if ($s['goi_y'] <= 0) {
             continue;   // dong chi co canh bao het han, khong phai de nghi nhap

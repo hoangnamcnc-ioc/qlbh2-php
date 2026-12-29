@@ -21,7 +21,7 @@ try {
     // Khoa dong van don + dung tenant; chi xu ly khi chua doi soat (bam 2 lan khong ghi so 2 lan).
     $stmt = $pdo->prepare(
         'SELECT s.*, o.id AS oid, o.code AS order_code, o.branch_id, o.customer_id, o.status AS order_status,
-                o.total_amount, o.paid_amount
+                o.total_amount
          FROM shipments s JOIN orders o ON o.id = s.order_id JOIN branches b ON b.id = o.branch_id
          WHERE s.id = ? AND s.reconciled_at IS NULL AND b.tenant_id = ? FOR UPDATE'
     );
@@ -36,22 +36,9 @@ try {
         // Hang da hoan ve: hang van chuyen khong thu tien khach, khong ghi thu.
         if ($cod > 0 && $orderActive && $ship['status'] !== 'RETURNED') {
             // Chi ghi nhan phan con thieu cua don (khong thu qua so con no thuc te cua don).
-            $remaining = max(0.0, (float) $ship['total_amount'] - (float) $ship['paid_amount']);
-            $collected = max(0.0, min($cod, $remaining));
-
+            $lyDo = 'Thu hộ COD đơn hàng ' . $ship['order_code'];
+            $collected = ghiThuDon($pdo, ['id' => $orderId] + $ship, $cod, $method, $lyDo, $lyDo, (int) $currentUser['id']);
             if ($collected > 0) {
-                $newPaid = (float) $ship['paid_amount'] + $collected;
-                $newStatus = $newPaid >= (float) $ship['total_amount'] ? 'PAID' : 'PARTIAL';
-                $pdo->prepare('UPDATE orders SET paid_amount = ?, payment_status = ? WHERE id = ?')->execute([$newPaid, $newStatus, $orderId]);
-                $pdo->prepare('INSERT INTO payments (order_id, method, amount) VALUES (?,?,?)')->execute([$orderId, $method, $collected]);
-                // Cong no khach chi giam theo so no thuc te cua don (don dat truoc chua ghi no thi khong tru).
-                $debtReduce = $ship['customer_id'] ? min($collected, congNoConLaiCuaDon($pdo, $orderId)) : 0.0;
-                if ($debtReduce > 0) {
-                    $pdo->prepare('UPDATE customers SET debt = GREATEST(0, debt - ?) WHERE id = ?')->execute([$debtReduce, $ship['customer_id']]);
-                    $pdo->prepare('INSERT INTO customer_debt_entries (customer_id, order_id, amount, note, created_by_id) VALUES (?,?,?,?,?)')
-                        ->execute([$ship['customer_id'], $orderId, -$debtReduce, 'Thu hộ COD đơn hàng ' . $ship['order_code'], $currentUser['id']]);
-                }
-                recordCashbookEntry((int) $ship['branch_id'], 'RECEIPT', $collected, 'Thu hộ COD đơn hàng ' . $ship['order_code'], $method, $currentUser['id'], $orderId);
                 // Hang giu lai phi van chuyen khi khach tra phi (khau tru vao tien COD chuyen ve).
                 $fee = (float) $ship['shipping_fee'];
                 if ($ship['fee_payer'] === 'CUSTOMER' && $fee > 0) {

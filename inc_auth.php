@@ -234,7 +234,7 @@ function sendDailyReportForTenant(array $tenant): void
 
     $pdo = db();
     $stmt = $pdo->prepare(
-        "SELECT COALESCE(SUM(o.total_amount - o.paid_amount),0) AS chua_thu
+        'SELECT COALESCE(SUM(' . sqlConPhaiThu() . "),0) AS chua_thu
          FROM orders o JOIN branches b ON b.id = o.branch_id
          WHERE b.tenant_id = ? AND DATE(o.created_at) = CURDATE() AND o.status NOT IN ('CANCELLED','DRAFT')"
     );

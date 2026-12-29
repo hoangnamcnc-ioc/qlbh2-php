@@ -69,6 +69,7 @@ $hangTra = (float) $hangTra->fetchColumn();
   <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px;"><span>Tiền cần trả NCC</span><span><?= money($receipt['total_amount']) ?></span></div>
   <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px;color:#059669;"><span>Đã trả</span><span><?= money($receipt['paid_amount']) ?></span></div>
   <?php if ($hangTra > 0): ?><div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px;color:#059669;"><span>Hàng đã trả lại NCC</span><span><?= money($hangTra) ?></span></div><?php endif; ?>
+  <?php $traDu = (float) $receipt['paid_amount'] + $hangTra - (float) $receipt['total_amount']; if ($traDu > 0.01): ?><p class="muted" style="font-size:12px;margin:0 0 6px;">Hàng trả lại vượt số còn nợ <?= money($traDu) ?>: đã trừ vào nợ chung của <a href="supplier_view.php?id=<?= (int) $receipt['supplier_id'] ?>">nhà cung cấp</a>.</p><?php endif; ?>
   <div style="display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding-top:8px;margin-bottom:12px;font-weight:600;<?= $remaining > 0 ? 'color:#dc2626;' : '' ?>"><span>Còn phải trả</span><span><?= money($remaining) ?></span></div>
   <?php if ($remaining > 0): ?>
     <form method="post" action="stock_receipt_pay.php" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end;">
@@ -81,6 +82,12 @@ $hangTra = (float) $hangTra->fetchColumn();
       <?= oHinhThucTra('method', 'tra-them') ?>
       <button type="submit" class="btn">Ghi nhận trả</button>
     </form>
+  <?php endif; ?>
+  <?php
+    $phieuChi = $pdo->prepare("SELECT ce.code FROM cashbook_entries ce WHERE ce.receipt_id = ? AND ce.type = 'PAYMENT' AND ce.amount > 0 AND NOT EXISTS (SELECT 1 FROM cashbook_entries h WHERE h.code = CONCAT(ce.code, '-H')) ORDER BY ce.id");
+    $phieuChi->execute([$id]);
+    if ($phieuChi = $phieuChi->fetchAll(PDO::FETCH_COLUMN)): ?>
+    <p class="muted" style="margin:12px 0 0;font-size:12px;">Ghi trả nhầm? Mở phiếu chi để hủy:<?php foreach ($phieuChi as $n => $ma): ?><?= $n ? ', ' : ' ' ?><a href="cashbook.php?phieu=<?= urlencode($ma) ?>"><?= e($ma) ?></a><?php endforeach; ?></p>
   <?php endif; ?>
 </div>
 <?php endif; ?>

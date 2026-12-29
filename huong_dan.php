@@ -51,7 +51,7 @@ require_once __DIR__ . '/inc_header.php';
       từ file</b>, chọn chi nhánh rồi tải file có cột <b>Mã hàng</b> và <b>Số lượng tồn</b>. Số
       lượng nhập vào sẽ <b>thay thế</b> số tồn hiện có, không cộng dồn.</li>
     <li><b>Nhập khách hàng</b>: vào <b>Khách hàng → Danh sách khách hàng → Nhập file</b>. Chỉ cần
-      cột <b>Tên khách hàng</b> là bắt buộc; Số điện thoại, Địa chỉ, Mã khách có thì thêm vào.
+      cột <b>Tên khách hàng</b> là bắt buộc; Số điện thoại, Địa chỉ, Mã khách, Nợ cũ có thì thêm vào.
       Khách trùng số điện thoại sẽ được cập nhật thay vì tạo trùng.</li>
     <li><b>Thứ tự cột trong file không quan trọng</b> — hệ thống tự nhận cột theo <b>tên tiếng
       Việt ở dòng tiêu đề</b> (dòng đầu tiên). Không cần đổi tên cột sang tiếng Anh, không cần
@@ -105,7 +105,8 @@ require_once __DIR__ . '/inc_header.php';
   <ul style="line-height:1.9;">
     <li><b>Danh sách đơn hàng</b>: xem/lọc mọi đơn theo trạng thái (chờ duyệt, chờ đóng gói, đang giao, hoàn thành, đã hủy), theo chi nhánh, theo khách hàng.</li>
     <li><b>Xử lý đơn</b>: mở 1 đơn để duyệt, cập nhật trạng thái đóng gói/giao hàng, ghi nhận thanh toán bổ sung, hoặc hủy đơn (bắt buộc chọn lý do).</li>
-    <li><b>Đơn trả hàng</b>: tạo phiếu trả hàng cho 1 đơn đã bán, hệ thống tự hoàn tồn kho và tính lại công nợ/hoàn tiền.</li>
+    <li><b>Đơn trả hàng</b>: tạo phiếu trả hàng cho 1 đơn đã bán, hệ thống tự hoàn tồn kho. Khách còn thiếu tiền của đơn thì hàng trả trừ vào số thiếu trước, phần vượt quá mới hoàn tiền.</li>
+    <li><b>Đơn đặt trước</b>: thu tiền dần ở trang đơn. Đến bước Hoàn thành mà khách chưa trả đủ thì phần thiếu tự ghi vào công nợ của khách.</li>
     <li><b>Vận chuyển</b>: theo dõi trạng thái giao hàng nội bộ (chưa gọi API hãng vận chuyển thật — nhập tay tên đơn vị, mã vận đơn), đối soát COD khi hàng giao xong.</li>
   </ul>
 </div>
@@ -126,7 +127,7 @@ require_once __DIR__ . '/inc_header.php';
   <ul style="line-height:1.9;">
     <li><b>Đặt hàng nhập</b>: tạo đơn đặt hàng gửi nhà cung cấp trước khi hàng về kho (tùy chọn, không bắt buộc).</li>
     <li><b>Nhập hàng</b>: ghi nhận phiếu nhập kho thực tế — có thể tạo từ đơn đặt hàng có sẵn hoặc nhập trực tiếp (chọn sản phẩm bằng gõ tay hoặc <b>quét mã vạch</b> để tự thêm vào phiếu), tự cộng tồn kho và cập nhật công nợ phải trả nhà cung cấp.</li>
-    <li><b>Nhà cung cấp</b>: quản lý danh sách NCC, theo dõi công nợ phải trả, ghi nhận thanh toán cho NCC.</li>
+    <li><b>Nhà cung cấp</b>: quản lý danh sách NCC, theo dõi công nợ phải trả, ghi nhận thanh toán cho NCC. Nợ có từ trước khi dùng phần mềm thì ghi ở khung <b>Nợ cũ và điều chỉnh</b> trong trang nhà cung cấp.</li>
     <li><b>Trả hàng NCC</b>: tạo phiếu trả hàng khi hàng nhập bị lỗi/không đạt, tự trừ tồn kho và giảm công nợ.</li>
   </ul>
 </div>
@@ -135,6 +136,8 @@ require_once __DIR__ . '/inc_header.php';
   <h2 style="font-size:16px;font-weight:700;margin:0 0 10px;">7. Khách hàng</h2>
   <ul style="line-height:1.9;">
     <li><b>Danh sách khách hàng</b>: xem lịch sử mua hàng, công nợ, điểm tích lũy của từng khách. Có sẵn danh sách khách trong file Excel? Xem mục <a href="#nhap-du-lieu">2. Nhập dữ liệu có sẵn từ Excel</a> để nhập nhanh cả danh sách.</li>
+    <li><b>Thu nợ khách</b>: thu ở trang khách hàng hoặc trang <a href="cong_no.php">Công nợ</a>, tiền trừ vào đơn cũ nhất trước. Khách muốn trả đúng một đơn thì mở đơn đó để thu.</li>
+    <li><b>Nợ cũ</b>: khách nợ từ trước khi dùng phần mềm thì mở trang khách hàng, khung <b>Nợ cũ và điều chỉnh</b>, hoặc thêm cột "Nợ cũ" khi nhập danh sách từ Excel.</li>
     <li><b>Nhóm khách hàng</b>: phân nhóm để chạy chiến dịch/khuyến mại riêng.</li>
     <li><b>Hạng khách hàng thân thiết</b>: đặt ngưỡng chi tiêu để tự động lên hạng, mỗi hạng có % chiết khấu riêng khi bán hàng.</li>
   </ul>
@@ -161,6 +164,7 @@ require_once __DIR__ . '/inc_header.php';
   <h2 style="font-size:16px;font-weight:700;margin:0 0 10px;">10. Sổ quỹ &amp; báo cáo</h2>
   <ul style="line-height:1.9;">
     <li><b>Sổ quỹ</b>: mọi khoản thu/chi từ bán hàng, thu nợ, trả nợ NCC được tự động ghi vào đây; có thể ghi thêm khoản thu/chi tay (ví dụ tiền điện nước, thuê mặt bằng). Nộp tiền mặt vào ngân hàng hoặc rút về thì chọn loại <b>Nộp tiền mặt vào tài khoản</b> hoặc <b>Rút tài khoản về tiền mặt</b>, đừng ghi thành khoản thu, khoản chi.</li>
+    <li><b>Hủy phiếu ghi nhầm</b>: bấm vào mã phiếu trong sổ quỹ, đọc phần "Hủy phiếu thì", nhập lý do rồi hủy. Phiếu gốc vẫn còn trong sổ, kèm một phiếu ghi số âm; nợ của khách hay nhà cung cấp tự trở lại như trước.</li>
     <li><b>Báo cáo</b>: doanh thu theo ngày/kênh/nhân viên, top sản phẩm bán chạy, top khách hàng, giá trị tồn kho, lãi gộp ước tính theo khoảng thời gian tùy chọn.</li>
   </ul>
 </div>
@@ -172,7 +176,7 @@ require_once __DIR__ . '/inc_header.php';
     <li><b>Giảm 20% thuế GTGT</b> (áp dụng đến hết 31/12/2026): chỉ khi hóa đơn bán hàng có ghi phần giảm. Bật ở khung <a href="accounting.php?nam=2026#giam-gtgt">Giảm 20% thuế GTGT</a> và đánh dấu nhóm hàng không được giảm như rượu bia, thuốc lá, sắt thép, sim thẻ.</li>
     <li><b>Cách nộp TNCN</b>: doanh thu trên 1 tỷ/năm thì chọn theo % doanh thu hoặc theo thu nhập (doanh thu trừ chi phí). Trang này so sánh sẵn hai cách.</li>
     <li><b>Sổ kế toán theo Thông tư 152/2025/TT-BTC</b> (<a href="so_ke_toan.php">Sổ kế toán</a>): đủ mẫu S1a, S2a, S2b, S2c, S2d, S2e, S3a theo tháng, quý, năm; sổ cần lập có nhãn "Cần lập". Bấm "In / lưu PDF" để in ký, hoặc xuất Excel.</li>
-    <li><b>Tờ khai điền sẵn</b> (<a href="to_khai_thue.php">Kê khai thuế</a>): tờ khai quý 01/CNKD, quyết toán, thông báo doanh thu năm, phụ lục giảm thuế, bảng kê thu mua. Phần mềm không gửi thay, bạn nhập vào ứng dụng của cơ quan thuế.</li>
+    <li><b>Tờ khai điền sẵn</b> (<a href="to_khai_thue.php">Kê khai thuế</a>): tờ khai quý 01/CNKD, quyết toán, thông báo doanh thu năm, phụ lục giảm thuế, bảng kê thu mua. Trang tự mở kỳ đang phải khai; trang chủ nhắc trước hạn 20 ngày cho tới khi bạn bấm "Đã nộp" ở <a href="accounting.php#han-nop">lịch hạn</a>. Phần mềm không gửi thay, bạn nhập vào ứng dụng của cơ quan thuế.</li>
     <li>Muốn sổ chi phí đúng: phiếu nhập ghi đủ chiết khấu và chi phí nhập hàng, phiếu chi ở Sổ quỹ chọn loại chi phí và đánh dấu "được trừ" ở <a href="chi_phi.php">Chi phí kinh doanh</a>.</li>
     <li>Đây là số liệu <b>ước tính tham khảo</b>, luôn đối chiếu lại với cơ quan thuế/kế toán viên trước khi kê khai chính thức.</li>
   </ul>
@@ -250,6 +254,10 @@ require_once __DIR__ . '/inc_header.php';
     <div>
       <b>Mất mạng giữa lúc bán hàng thì sao?</b>
       <p class="muted" style="margin:4px 0 0;">Đơn vẫn được lưu tạm trên máy đang bán, có banner báo "đang offline", tự động đồng bộ lên hệ thống khi có mạng trở lại — không cần làm gì thêm.</p>
+    </div>
+    <div>
+      <b>Lỡ thu nợ nhầm khách hoặc gõ nhầm số tiền thì sửa thế nào?</b>
+      <p class="muted" style="margin:4px 0 0;">Quản lý mở <a href="cashbook.php">Sổ quỹ</a>, bấm vào mã phiếu đó và hủy, rồi ghi lại phiếu đúng. Tiền thu lúc bán hàng thì hủy đơn hoặc tạo đơn trả hàng, không hủy ở sổ quỹ.</p>
     </div>
     <div>
       <b>Thu ngân có thấy được số liệu của chi nhánh khác không?</b>

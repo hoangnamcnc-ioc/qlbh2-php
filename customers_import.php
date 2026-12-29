@@ -2,7 +2,7 @@
 require_once __DIR__ . '/inc_auth.php';
 require_once __DIR__ . '/inc_functions.php';
 require_once __DIR__ . '/inc_xlsx.php';
-requireRole('ADMIN', 'MANAGER');
+$currentUser = requireRole('ADMIN', 'MANAGER');
 
 $pdo = db();
 $tenantId = currentTenantId();
@@ -22,6 +22,8 @@ const CUSTOMER_IMPORT_SPEC = [
         'labels' => ['Địa chỉ', 'address']],
     'group' => ['display' => 'Nhóm khách hàng', 'required' => false,
         'labels' => ['Nhóm khách hàng', 'Nhóm khách', 'Nhóm', 'group']],
+    'debt' => ['display' => 'Nợ cũ', 'required' => false,
+        'labels' => ['Nợ cũ', 'Nợ hiện tại', 'Nợ cần thu hiện tại', 'Công nợ', 'Dư nợ', 'debt']],
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -36,6 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $created = 0;
             $updated = 0;
             $skipped = 0;
+            $noCu = ['khach' => 0, 'tien' => 0.0, 'bo' => 0];   // no cu chi ghi cho khach moi: khach da co thi so no dang theo doi trong phan mem moi dung
 
             $pdo->beginTransaction();
             try {
@@ -47,6 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $phone = chuanSdtTuFile($phoneRaw);
                 $address = mb_substr(trim((string) ($row['address'] ?? '')), 0, 255) ?: null;
                 $code = mb_substr(trim((string) ($row['code'] ?? '')), 0, 50);
+                $no = max(0.0, round(parseSoNhap((string) ($row['debt'] ?? '')), 2));
                 $groupName = trim((string) ($row['group'] ?? ''));
                 $groupId = null;
                 if ($groupName !== '') {
@@ -86,11 +90,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $pdo->prepare('UPDATE customers SET name=?, address = COALESCE(?, address), group_id = COALESCE(?, group_id) WHERE id=? AND tenant_id = ?')
                         ->execute([$name, $address, $groupId, $existing['id'], $tenantId]);
                     $updated++;
+                    if ($no > 0) $noCu['bo']++;
                 } else {
                     $newCode = $code ?: genCode('KH');
                     $pdo->prepare('INSERT INTO customers (code, name, phone, address, tenant_id, group_id) VALUES (?,?,?,?,?,?)')
                         ->execute([$newCode, $name, $phone, $address, $tenantId, $groupId]);
                     $created++;
+                    if ($no > 0) {
+                        ghiNoKhach($pdo, (int) $pdo->lastInsertId(), null, $no, 'Nợ cũ: nhập từ file Excel', (int) $currentUser['id']);
+                        $noCu['khach']++;
+                        $noCu['tien'] += $no;
+                    }
                 }
             }
             $pdo->commit();
@@ -103,8 +113,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             unset($_SESSION['import_preview_customers']);
             if ($error === null) {
             $result = "Đã thêm mới $created, cập nhật $updated"
-                . ($skipped ? ", bỏ qua $skipped dòng thiếu tên khách hàng" : '') . '.';
-            logActivity('IMPORT_CUSTOMERS', "created=$created updated=$updated skipped=$skipped");
+                . ($skipped ? ", bỏ qua $skipped dòng thiếu tên khách hàng" : '') . '.'
+                . ($noCu['khach'] ? " Ghi nợ cũ cho {$noCu['khach']} khách, tổng " . money($noCu['tien']) . '.' : '')
+                . ($noCu['bo'] ? " {$noCu['bo']} khách đã có trong phần mềm nên giữ nguyên số nợ đang theo dõi; cần đổi thì mở trang khách hàng, mục \"Nợ cũ và điều chỉnh\"." : '');
+            logActivity('IMPORT_CUSTOMERS', "created=$created updated=$updated skipped=$skipped" . ($noCu['khach'] ? ', nợ cũ ' . money($noCu['tien']) . " của {$noCu['khach']} khách" : ''));
             }
         }
     } elseif (empty($_FILES['file']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
@@ -153,7 +165,7 @@ require_once __DIR__ . '/inc_header.php';
     </table>
     <p class="muted" style="margin:0 0 14px;font-size:13px;">
       Khách trùng số điện thoại sẽ được cập nhật tên/địa chỉ. Nếu file không có cột mã khách,
-      hệ thống <b>tự sinh mã</b>. <a href="customers_export.php">Tải file mẫu (xuất từ dữ liệu hiện tại)</a>.
+      hệ thống <b>tự sinh mã</b>. Cột <b>Nợ cũ</b> là số khách đang nợ từ trước khi dùng phần mềm, chỉ ghi cho khách mới. <a href="customers_export.php">Tải file mẫu (xuất từ dữ liệu hiện tại)</a>.
     </p>
     <form method="post" enctype="multipart/form-data">
       <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">

@@ -22,12 +22,12 @@ $tenants = $pdo->query("SELECT id, name, owner_email FROM tenants WHERE is_activ
 $sent = 0; $orders = 0;
 foreach ($tenants as $t) {
     $st = $pdo->prepare(
-        "SELECT o.id, o.code, o.total_amount, o.paid_amount, o.created_at, c.name AS customer_name, c.phone AS customer_phone
+        "SELECT o.id, o.code, " . sqlConPhaiThu() . " AS con, o.created_at, c.name AS customer_name, c.phone AS customer_phone
          FROM orders o JOIN branches b ON b.id = o.branch_id LEFT JOIN customers c ON c.id = o.customer_id
          LEFT JOIN payment_reminders r ON r.order_id = o.id
          WHERE b.tenant_id = ? AND o.source = 'ONLINE' AND o.status <> 'CANCELLED' AND o.total_amount > o.paid_amount
            AND o.created_at <= DATE_SUB(NOW(), INTERVAL ? MINUTE) AND o.created_at >= DATE_SUB(NOW(), INTERVAL 14 DAY) AND r.order_id IS NULL
-         ORDER BY o.created_at LIMIT 30"
+         HAVING con > 0 ORDER BY o.created_at LIMIT 30"
     );
     $st->execute([$t['id'], $minutes]);
     $rows = $st->fetchAll();
@@ -36,7 +36,7 @@ foreach ($tenants as $t) {
     $lines = [];
     foreach ($rows as $r) {
         $lines[] = '- ' . $r['code'] . ' · ' . ($r['customer_name'] ?: 'Khách') . ' · ' . preg_replace('/\D/', '', (string) $r['customer_phone'])
-            . ' · còn ' . number_format((float) $r['total_amount'] - (float) $r['paid_amount'], 0, ',', '.') . 'đ · đặt lúc ' . date('H:i d/m', strtotime($r['created_at']));
+            . ' · còn ' . money($r['con']) . 'đ · đặt lúc ' . date('H:i d/m', strtotime($r['created_at']));
     }
     $body = "Có " . count($rows) . " đơn đặt online chưa thanh toán sau " . ($minutes >= 60 ? ($minutes / 60) . ' giờ' : $minutes . ' phút') . " tại cửa hàng {$t['name']}:\n\n"
         . implode("\n", $lines)
