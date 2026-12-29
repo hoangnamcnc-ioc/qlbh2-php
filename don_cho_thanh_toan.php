@@ -66,7 +66,7 @@ require_once __DIR__ . '/inc_header.php';
 </form>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Đơn</th><th>Khách</th><th class="text-right">Còn phải thu</th><th>Đã chờ</th><th>Nhắc</th><th>Liên hệ</th></tr></thead>
     <tbody>
       <?php if (!$rows): ?><tr><td colspan="6" class="text-center muted" style="padding:24px;">Không có đơn online nào chờ thanh toán quá thời gian này. 👍</td></tr><?php endif; ?>

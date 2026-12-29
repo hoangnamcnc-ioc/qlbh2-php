@@ -101,7 +101,8 @@ if ($canGroup('finance')) {
 if ($canGroup('finance')) {
     $navGroups['Thuế'] = [
         'to_khai_thue.php' => 'Kê khai thuế',
-        'accounting.php' => 'Lịch thuế & sổ sách',
+        'accounting.php' => 'Ước tính thuế, lịch hạn',
+        'so_ke_toan.php' => 'Sổ kế toán S1a–S2e',
         'thue_khac.php' => 'Sổ thuế khác (S3a)',
     ];
 }
@@ -166,7 +167,7 @@ $navGroups = $sapXep;
 $navGroupsFull = $navGroups; // day du truoc khi gop trang vao tab (dung cho so do nghiep vu tung nhom)
 $menuAlias = [
     'order_returns.php' => 'orders.php', 'don_cho_thanh_toan.php' => 'orders.php', 'shipments.php' => 'orders.php', 'quotes.php' => 'orders.php',
-    'phan_bo.php' => 'chi_phi.php', 'kiem_ke_quy.php' => 'chi_phi.php', 'hoa_don.php' => 'chi_phi.php', 'chi_dinh_ky.php' => 'chi_phi.php', 'accounting.php' => 'to_khai_thue.php', 'thue_khac.php' => 'to_khai_thue.php', 'muc_tieu.php' => 'reports.php',
+    'phan_bo.php' => 'chi_phi.php', 'kiem_ke_quy.php' => 'chi_phi.php', 'hoa_don.php' => 'chi_phi.php', 'chi_dinh_ky.php' => 'chi_phi.php', 'accounting.php' => 'to_khai_thue.php', 'so_ke_toan.php' => 'to_khai_thue.php', 'thue_khac.php' => 'to_khai_thue.php', 'muc_tieu.php' => 'reports.php',
     'doi_chieu.php' => 'canh_bao.php', 'bank_reconcile.php' => 'canh_bao.php',
     'phan_tich.php' => 'reports.php', 'tro_ly.php' => 'reports.php',
     'brands.php' => 'categories.php',
@@ -289,6 +290,7 @@ if ($isManagerUp) {
   label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 4px; color: #334155; }
   .field { margin-bottom: 16px; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-2:has(> .field) { row-gap: 0; }
   .alert { padding: 10px 14px; border-radius: 6px; font-size: 14px; margin-bottom: 16px; }
   .alert-error { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; }
   .alert-success { background: #f0fdf4; border: 1px solid #bbf7d0; color: #15803d; }
@@ -300,6 +302,8 @@ if ($isManagerUp) {
   .text-right { text-align: right; }
   .text-center { text-align: center; }
   .muted { color: #64748b; }
+  [hidden] { display: none !important; }
+  .content .tab-chon { display: none; }
 
   /* Responsive - man hinh dien thoai */
   .hamburger { display: none; background: none; border: none; font-size: 22px; cursor: pointer; color: #334155; padding: 4px 8px; margin-right: auto; }
@@ -319,9 +323,38 @@ if ($isManagerUp) {
     .grid-2 { grid-template-columns: minmax(0, 1fr); }
     .grid-2 > * { min-width: 0; }
     table { display: block; overflow-x: auto; white-space: nowrap; }
+    :where(.content [style*="overflow-x:auto"]) > table:only-child { display: table; }   /* the bao da keo ngang duoc: bang it cot trai kin be ngang the */
+    /* Bang it cot (nhan va so tien, viec va tinh trang): xuong dong trong o de khong phai keo ngang */
+    .bang-gon { display: table; white-space: normal; }
+    .bang-gon td, .bang-gon th { padding: 8px 6px; }
+    .bang-gon td.text-right { white-space: nowrap; }
+  }
+  @media (max-width: 640px) {
+    /* Bang co nut thao tac: moi dong thanh mot khoi, thay du cac o, khong phai keo ngang moi thay nut. Nhan cua o lay tu tieu de cot (inc_footer.php). */
+    .content table.xep-dt { display: block; white-space: normal; overflow: visible; }
+    .xep-dt thead { display: none; }
+    .xep-dt tbody, .xep-dt tfoot { display: block; }
+    .xep-dt tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 12px; border-top: 1px solid #e2e8f0; }
+    .xep-dt tbody tr:first-child { border-top: 0; }
+    .xep-dt td { display: block; border: 0; padding: 0; text-align: left !important; max-width: 100%; min-width: 0; }
+    .xep-dt td:empty { display: none; }
+    .xep-dt td[colspan], .xep-dt td.xep-ten, .xep-dt td.xep-day, .xep-dt td:has(form) { flex: 1 1 100%; }
+    .xep-dt td.xep-ten { order: -1; font-weight: 600; }
+    .xep-dt td.xep-ten > div { font-weight: 400; }
+    .xep-dt td[data-nhan]:not(.xep-ten)::before { content: attr(data-nhan) ':'; margin-right: 5px; font-size: 12px; font-weight: 400; color: #64748b; font-family: -apple-system, Segoe UI, Roboto, sans-serif; }
+    .xep-dt td:has(form)::before { display: block; margin-bottom: 3px; }
+    .xep-dt td:has(form[style*="inline-flex"]) { flex: 0 1 auto; }
+    .xep-dt td:has(form[style*="inline-flex"])::before { display: inline; }
+    .xep-dt .quick-toggle::after { content: ' Xem nhanh'; }
+    .xep-dt td:not(.xep-day) > .input { width: auto; max-width: 140px; }
+    .xep-dt a.remove { display: inline-block; padding: 6px 8px; }
+  }
+  @media (max-width: 860px) {
+    .tab-dai { display: none !important; }
+    .content .tab-chon { display: block; margin: 0 0 14px; font-weight: 600; background: #fff; }
     /* Hang bo loc / nut xep ngang cho xuong dong, luoi 2 cot xep thanh 1 cot (tranh tran ngang tren dien thoai) */
     .content form[style*="display:flex"] { flex-wrap: wrap; }
-    .content [style*="grid-template-columns:2fr 1fr"], .content [style*="grid-template-columns:1fr 1fr;gap:24px"] { grid-template-columns: 1fr !important; }
+    .content [style*="grid-template-columns:2fr 1fr"], .content [style*="grid-template-columns:1fr 1fr;gap:24px"] { grid-template-columns: minmax(0, 1fr) !important; }
     /* O nhap duoi 16px: iPhone tu phong to trang moi lan cham vao. Nut thap duoi 34px: kho bam trung */
     .content input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]), .content select, .content textarea, #fbModal .input, #qs-input { font-size: 16px !important; }
     .content input[type=file] { max-width: 100%; }
@@ -379,7 +412,7 @@ if ($isManagerUp) {
   <div class="main">
     <div class="topbar">
       <button type="button" class="hamburger" onclick="toggleSidebar()" aria-label="Mở menu">☰</button>
-      <span><?= e($currentUser['name']) ?> · <span class="muted"><?= e($currentUser['role']) ?></span></span>
+      <span><?= e($currentUser['name']) ?> · <span class="muted"><?= e(tenVaiTro($currentUser)) ?></span></span>
       <form method="post" action="lock.php" style="display:inline;margin:0;"><input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="lock"><button type="submit" style="background:none;border:0;padding:0;font:inherit;color:#64748b;cursor:pointer;">🔒 Khóa màn hình</button></form>
       <a href="change_password.php" style="color:#64748b;">Đổi mật khẩu</a>
       <a href="#" id="fbToggleBtn" style="color:#64748b;">💬 Góp ý / Báo lỗi</a>

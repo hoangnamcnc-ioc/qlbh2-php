@@ -36,18 +36,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (kyDaKhoa($acq)) {
             $error = 'Ngày mua thuộc kỳ đã khóa sổ.';
         } else {
-            $n = (int) $pdo->query('SELECT COUNT(*) FROM fixed_assets WHERE tenant_id = ' . $tenantId)->fetchColumn() + 1;
             $pdo->prepare('INSERT INTO fixed_assets (tenant_id, code, name, acquired_date, in_service_date, cost, salvage, life_months, note, created_by_id) VALUES (?,?,?,?,?,?,?,?,?,?)')
-                ->execute([$tenantId, 'TS' . str_pad((string) $n, 3, '0', STR_PAD_LEFT), $name, $acq, $svc, $cost, $salvage, $life, mb_substr(post('note'), 0, 255) ?: null, $currentUser['id']]);
+                ->execute([$tenantId, maTiepTheo($pdo, 'fixed_assets', $tenantId, 'TS', 3), $name, $acq, $svc, $cost, $salvage, $life, mb_substr(post('note'), 0, 255) ?: null, $currentUser['id']]);
             logActivity('ASSET_ADD', $name);
             redirect('phan_bo.php?tab=asset&ok=1');
         }
     } elseif ($action === 'asset_dispose') {
         $id = (int) ($_POST['id'] ?? 0);
         $d = (string) ($_POST['disposed_date'] ?? '');
-        $as = $pdo->prepare('SELECT in_service_date FROM fixed_assets WHERE id = ? AND tenant_id = ?');
+        $as = $pdo->prepare('SELECT in_service_date, code, name FROM fixed_assets WHERE id = ? AND tenant_id = ?');
         $as->execute([$id, $tenantId]);
-        $svcDate = $as->fetchColumn();
+        $taiSan = $as->fetch();
+        $svcDate = $taiSan['in_service_date'] ?? null;
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) || $d > date('Y-m-d')) {
             $error = 'Chọn ngày thanh lý hợp lệ (không sau hôm nay).';
         } elseif (!$svcDate || $d < $svcDate) {
@@ -58,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare('UPDATE fixed_assets SET disposed_date = ?, disposal_amount = ? WHERE id = ? AND tenant_id = ? AND disposed_date IS NULL')
                 ->execute([$d, postFloat('disposal_amount'), $id, $tenantId]);
             // Bo cac ky khau hao chua trich sau thang thanh ly (cac ky da trich giu nguyen)
-            logActivity('ASSET_DISPOSE', (string) $id);
+            logActivity('ASSET_DISPOSE', "{$taiSan['code']} {$taiSan['name']}, date=$d amount=" . postFloat('disposal_amount'));
             redirect('phan_bo.php?tab=asset&ok=1');
         }
     } elseif ($action === 'item_add') {
@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $pdo->prepare('INSERT INTO allocation_items (tenant_id, kind, name, total, start_month, months, note, created_by_id) VALUES (?,?,?,?,?,?,?,?)')
                 ->execute([$tenantId, $kind, $name, $total, $start, $months, mb_substr(post('note'), 0, 255) ?: null, $currentUser['id']]);
-            logActivity('ALLOC_ADD', "$kind $name");
+            logActivity('ALLOC_ADD', ($kind === 'DEFERRED' ? 'doanh thu nhận trước' : 'chi phí trả trước') . ": $name, " . money($total));
             redirect('phan_bo.php?tab=' . strtolower($kind) . '&ok=1');
         }
     } elseif ($action === 'item_delete') {
@@ -83,7 +83,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($soKy > 0) {
             $error = 'Khoản này đã trích ' . $soKy . ' kỳ nên không xóa được.';
         } else {
-            $pdo->prepare('DELETE FROM allocation_items WHERE id = ? AND tenant_id = ?')->execute([$id, $tenantId]);
+            $st = $pdo->prepare('SELECT name, total FROM allocation_items WHERE id = ? AND tenant_id = ?');
+            $st->execute([$id, $tenantId]);
+            if ($khoan = $st->fetch()) {
+                $pdo->prepare('DELETE FROM allocation_items WHERE id = ?')->execute([$id]);
+                logActivity('ALLOC_DELETE', $khoan['name'] . ', ' . money((float) $khoan['total']));
+            }
             redirect('phan_bo.php?tab=' . $tab . '&ok=1');
         }
     } elseif ($action === 'asset_delete') {
@@ -93,7 +98,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ((int) $has->fetchColumn() > 0) {
             $error = 'Tài sản đã trích khấu hao nên không xóa được. Dùng "Thanh lý" nếu không còn sử dụng.';
         } else {
-            $pdo->prepare('DELETE FROM fixed_assets WHERE id = ? AND tenant_id = ?')->execute([$id, $tenantId]);
+            $st = $pdo->prepare('SELECT code, name, cost FROM fixed_assets WHERE id = ? AND tenant_id = ?');
+            $st->execute([$id, $tenantId]);
+            if ($taiSan = $st->fetch()) {
+                $pdo->prepare('DELETE FROM fixed_assets WHERE id = ?')->execute([$id]);
+                logActivity('ASSET_DELETE', "{$taiSan['code']} {$taiSan['name']}, " . money((float) $taiSan['cost']));
+            }
             redirect('phan_bo.php?tab=asset&ok=1');
         }
     } elseif ($action === 'post') {
@@ -102,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Chọn tháng trích hợp lệ (không sau tháng hiện tại).';
         } else {
             $n = trichPhanBoDen($pdo, $tenantId, $den);
-            logActivity('ALLOC_POST', "$den $n");
+            logActivity('ALLOC_POST', "đến tháng $den: thêm $n kỳ");
             redirect('phan_bo.php?tab=' . $tab . '&ok=' . urlencode("Đã trích đến tháng $den: thêm $n kỳ."));
         }
     }
@@ -179,7 +189,7 @@ $tabs = ['asset' => 'Tài sản cố định', 'prepaid' => 'Chi phí trả trư
 </div>
 <div class="card" style="overflow-x:auto;">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><b>Danh sách tài sản</b><a class="btn btn-secondary" href="phan_bo.php?tab=asset&amp;export=1">Xuất Excel</a></div>
-  <table>
+  <table class="xep-dt" data-ten="1">
     <thead><tr><th>Mã</th><th>Tài sản</th><th style="text-align:right;">Nguyên giá</th><th style="text-align:right;">Mỗi tháng</th><th style="text-align:right;">Đã trích</th><th style="text-align:right;">Còn lại</th><th></th></tr></thead>
     <tbody>
     <?php if (!$assets): ?><tr><td colspan="7" class="muted" style="text-align:center;padding:24px;">Chưa có tài sản nào.</td></tr><?php endif; ?>
@@ -232,7 +242,7 @@ $tabs = ['asset' => 'Tài sản cố định', 'prepaid' => 'Chi phí trả trư
   </form>
 </div>
 <div class="card" style="overflow-x:auto;">
-  <table>
+  <table class="xep-dt">
     <thead><tr><th><?= $isPre ? 'Khoản chi' : 'Khoản thu' ?></th><th>Phân bổ</th><th style="text-align:right;">Tổng</th><th style="text-align:right;">Mỗi tháng</th><th style="text-align:right;"><?= $isPre ? 'Đã tính vào chi phí' : 'Đã ghi nhận' ?></th><th style="text-align:right;">Còn lại</th><th></th></tr></thead>
     <tbody>
     <?php $co = 0; foreach ($items as $it): if ($it['kind'] !== $kind) continue; $co++;

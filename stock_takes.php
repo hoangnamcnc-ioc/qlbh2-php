@@ -58,7 +58,7 @@ if (hasRole('ADMIN')) {
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Mã phiếu</th><th>Chi nhánh</th><th>Người tạo</th><th>Ngày</th><th class="text-right">Số dòng lệch</th><th>Trạng thái</th></tr></thead>
     <tbody>
       <?php if (!$takes): ?>

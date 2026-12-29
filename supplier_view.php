@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'info'
     if ($newName === '') {
         $infoError = 'Vui lòng nhập tên nhà cung cấp';
     } elseif ($newTax === null) {
-        $infoError = 'Mã số thuế bắt buộc nhập và phải gồm 10 số (hoặc 13 số: 10 số + 3 số chi nhánh, ví dụ 0312345678-001)';
+        $infoError = LOI_MA_SO_THUE;
     } elseif ($newAddr === '') {
         $infoError = 'Vui lòng nhập địa chỉ nhà cung cấp';
     } else {
@@ -78,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === '') { 
                 throw new RuntimeException('Công nợ vừa thay đổi');
             }
             $phieuTru = truNoVaoPhieuNhap($pdo, $id, $amount);
-            recordCashbookEntry($branchId, 'PAYMENT', $amount, mb_substr('Trả nợ NCC ' . $supplier['name'] . ($phieuTru ? ' (phiếu ' . implode(', ', $phieuTru) . ')' : ''), 0, 255), 'CASH', $currentUser['id']);
+            recordCashbookEntry($branchId, 'PAYMENT', $amount, mb_substr('Trả nợ NCC ' . $supplier['name'] . ($phieuTru ? ' (phiếu ' . implode(', ', $phieuTru) . ')' : ''), 0, 255), hinhThucTraDaChon('method'), $currentUser['id']);
             $pdo->commit();
             logActivity('SUPPLIER_DEBT_PAY', "supplier_id=$id amount=$amount");
             redirect('supplier_view.php?id=' . $id);
@@ -145,7 +145,7 @@ require_once __DIR__ . '/inc_header.php';
     <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="info">
     <div class="grid-2">
       <div class="field"><label>Tên nhà cung cấp *</label><input class="input" name="name" required value="<?= e($supplier['name']) ?>"></div>
-      <div class="field"><label>Mã số thuế *</label><input class="input" name="tax_code" required maxlength="14" placeholder="10 hoặc 13 số" value="<?= e($supplier['tax_code'] ?? '') ?>"></div>
+      <div class="field"><label>Mã số thuế *</label><input class="input" name="tax_code" required maxlength="14" placeholder="10 số; cá nhân: 12 số căn cước" value="<?= e($supplier['tax_code'] ?? '') ?>"></div>
     </div>
     <div class="grid-2">
       <div class="field"><label>Địa chỉ *</label><input class="input" name="address" required value="<?= e($supplier['address'] ?? '') ?>"></div>
@@ -173,9 +173,10 @@ require_once __DIR__ . '/inc_header.php';
       </div>
     <?php endif; ?>
     <div>
-      <label style="font-size:12px;">Số tiền trả</label>
-      <input type="number" name="amount" min="1" max="<?= (float) $supplier['debt'] ?>" required style="width:200px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:6px;">
+      <label for="tra-tien" style="font-size:12px;">Số tiền trả</label>
+      <input id="tra-tien" type="number" name="amount" min="1" max="<?= (float) $supplier['debt'] ?>" required style="width:200px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:6px;">
     </div>
+    <?= oHinhThucTra('method', 'tra-tien') ?>
     <button type="submit" class="btn">Ghi nhận trả</button>
   </form>
 </div>
@@ -208,7 +209,7 @@ require_once __DIR__ . '/inc_header.php';
 
 <h2 style="font-size:18px;font-weight:600;margin:0 0 12px;">Lịch sử nhập hàng</h2>
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Mã phiếu</th><th>Người tạo</th><th>Ngày</th><th class="text-right">Tổng tiền</th><th class="text-right">Còn nợ</th></tr></thead>
     <tbody>
       <?php if (!$receipts): ?>

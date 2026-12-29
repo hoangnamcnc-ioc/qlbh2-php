@@ -63,7 +63,7 @@ require_once __DIR__ . '/inc_header.php';
 <?php if ($take['note']): ?><p class="muted">Ghi chú: <?= e($take['note']) ?></p><?php endif; ?>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="bang-gon">
     <thead><tr><th>Sản phẩm</th><th class="text-right">Tồn hệ thống</th><th class="text-right">SL thực tế</th><th class="text-right">Chênh lệch</th></tr></thead>
     <tbody>
       <?php foreach ($items as $it): $diff = round((float) $it['counted_qty'] - (float) $it['system_qty'], 3); ?>

@@ -58,14 +58,15 @@ if ($g === 'Thuế') {
             ['📑', 'Quyết toán TNCN 02/CNKD-TNCN-QTT', 'Mẫu 02 điền sẵn cho hộ tính TNCN trên thu nhập', $T('02qtt')],
             ['🧺', 'Bảng kê thu mua không hóa đơn', 'Mẫu 02/TNDN: các khoản mua của người bán không có hóa đơn', $T('thumua')],
             ['📍', 'Thông báo địa điểm kinh doanh', 'Mẫu 01/TB-ĐĐKD: thành lập, thay đổi, tạm ngừng, chấm dứt', $T('ddkd')],
+            ['🏷️', 'Giảm 20% thuế GTGT (NĐ 174/2025)', 'Phụ lục kèm tờ khai quý cho hàng bán có hóa đơn ghi giảm, đến hết 31/12/2026', $T('giam20')],
             ['🎁', 'Giảm 30% thuế TNCN (NĐ 398/2026)', 'Mẫu số 01 kèm tờ khai: giảm 30% thuế TNCN năm 2026, 2027 cho hộ dưới 10 tỷ', $T('giam43')],
             ['🏦', 'Thông báo số tài khoản', 'Mẫu 01/BK-STK: số tài khoản ngân hàng, ví điện tử gửi cơ quan thuế', $T('bkstk')],
             ['📦', 'Bảng kê tồn kho, máy móc', 'Mẫu 01/BK-HTK: hàng tồn kho, máy móc, thiết bị tại 31/12', $T('bkhtk')],
-            ['🗂️', 'Sổ sách S1a–S2e', 'Sổ doanh thu, chi phí, vật tư, tiền theo mẫu Thông tư 152', 'accounting.php'],
+            ['🗂️', 'Sổ sách S1a–S2e', 'Sổ doanh thu, chi phí, vật tư, tiền theo mẫu Thông tư 152, in ký hoặc xuất Excel', 'so_ke_toan.php'],
             ['📋', 'Sổ thuế khác (S3a)', 'Thuế tiêu thụ đặc biệt, bảo vệ môi trường, tài nguyên...', 'thue_khac.php']]],
     ];
     foreach ($thueFlow as [$title, $sub, $tl]) { $stages[] = [$title, $sub, $tl]; }
-    $onMap = ['to_khai_thue.php' => true, 'thue_khac.php' => true];
+    $onMap = ['to_khai_thue.php' => true, 'thue_khac.php' => true, 'so_ke_toan.php' => true];
 } elseif (isset($flows[$g])) {
     foreach ($flows[$g] as [$title, $sub, $fl]) {
         $tl = [];

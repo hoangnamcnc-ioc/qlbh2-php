@@ -181,24 +181,24 @@ $pageTitle = 'Đăng ký dùng thử QLBH-CLOUD';
     <form method="post">
       <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
       <div class="field">
-        <label>Tên cửa hàng / công ty *</label>
-        <input name="company_name" required value="<?= e($_POST['company_name'] ?? '') ?>" placeholder="vd: Cửa hàng Minh Anh">
+        <label for="o-company-name">Tên cửa hàng / công ty *</label>
+        <input id="o-company-name" name="company_name" required value="<?= e($_POST['company_name'] ?? '') ?>" placeholder="vd: Cửa hàng Minh Anh">
       </div>
       <div class="field">
-        <label>Tên người quản trị *</label>
-        <input name="admin_name" required value="<?= e($_POST['admin_name'] ?? '') ?>" placeholder="vd: Nguyễn Văn A">
+        <label for="o-admin-name">Tên người quản trị *</label>
+        <input id="o-admin-name" name="admin_name" required value="<?= e($_POST['admin_name'] ?? '') ?>" placeholder="vd: Nguyễn Văn A">
       </div>
       <div class="field">
-        <label>Email đăng nhập *</label>
-        <input type="email" name="email" required value="<?= e($_POST['email'] ?? '') ?>">
+        <label for="o-email">Email đăng nhập *</label>
+        <input id="o-email" type="email" name="email" required value="<?= e($_POST['email'] ?? '') ?>">
       </div>
       <div class="field">
-        <label>Số điện thoại (không bắt buộc)</label>
-        <input type="tel" name="phone" value="<?= e($_POST['phone'] ?? '') ?>" placeholder="Để đội hỗ trợ liên hệ khi cần">
+        <label for="o-phone">Số điện thoại (không bắt buộc)</label>
+        <input id="o-phone" type="tel" name="phone" value="<?= e($_POST['phone'] ?? '') ?>" placeholder="Để đội hỗ trợ liên hệ khi cần">
       </div>
       <div class="field">
-        <label>Mật khẩu *</label>
-        <input type="password" name="password" required minlength="6" placeholder="Tối thiểu 6 ký tự">
+        <label for="o-password">Mật khẩu *</label>
+        <input id="o-password" type="password" name="password" required minlength="6" placeholder="Tối thiểu 6 ký tự">
       </div>
       <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:13.5px;margin:4px 0 14px;line-height:1.45;cursor:pointer;">
         <input type="checkbox" name="demo_data" value="1" style="width:auto;margin-top:3px;" <?= (!isset($_POST['company_name']) || !empty($_POST['demo_data'])) ? 'checked' : '' ?>>

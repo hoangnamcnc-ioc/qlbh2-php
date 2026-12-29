@@ -17,7 +17,8 @@ if ($branchId && !in_array($branchId, array_map('intval', array_column($branches
 $q = trim($_GET['q'] ?? '');
 $lowOnly = isset($_GET['low_only']);
 
-$sql = 'SELECT i.*, p.name AS product_name, p.sku, v.name AS variant_name, b.name AS branch_name,
+$sql = 'SELECT i.*, p.name AS product_name, COALESCE(v.sku, p.sku) AS sku, v.name AS variant_name, b.name AS branch_name,
+               (i.variant_id IS NULL AND i.quantity > 0 AND EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = i.product_id AND pv.is_active = 1)) AS chua_chia,
                (i.quantity * COALESCE(v.cost_price, p.cost_price)) AS stock_value
         FROM inventory i
         JOIN products p ON p.id = i.product_id
@@ -32,8 +33,9 @@ if ($branchId) {
     $params[] = $branchId;
 }
 if ($q !== '') {
-    $where[] = '(p.name LIKE ? OR p.sku LIKE ? OR v.name LIKE ?)';
+    $where[] = '(p.name LIKE ? OR p.sku LIKE ? OR v.name LIKE ? OR v.sku LIKE ?)';
     $like = '%' . $q . '%';
+    $params[] = $like;
     $params[] = $like;
     $params[] = $like;
     $params[] = $like;
@@ -79,7 +81,7 @@ $inventories = $stmt->fetchAll();
 </form>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt">
     <thead>
       <tr><th>SKU</th><th>Sản phẩm</th><th>Chi nhánh</th><th class="text-right">Tồn kho</th><th class="text-right">Định mức</th><?php if (hasRole('ADMIN', 'MANAGER')): ?><th class="text-right">Giá trị tồn</th><?php endif; ?><th>Trạng thái</th></tr>
     </thead>
@@ -90,11 +92,11 @@ $inventories = $stmt->fetchAll();
       <?php foreach ($inventories as $inv): $isLow = (float) $inv['min_stock'] > 0 && (float) $inv['quantity'] <= (float) $inv['min_stock']; ?>
         <tr>
           <td class="muted" style="font-family:monospace;font-size:12px;"><?= e($inv['sku']) ?></td>
-          <td><a href="product_form.php?id=<?= (int) $inv['product_id'] ?>"><?= e($inv['product_name']) ?><?php if ($inv['variant_name']): ?> <span class="muted">(<?= e($inv['variant_name']) ?>)</span><?php endif; ?></a></td>
+          <td class="xep-ten"><a href="product_form.php?id=<?= (int) $inv['product_id'] ?>"><?= e($inv['product_name']) ?><?php if ($inv['variant_name']): ?> <span class="muted">(<?= e($inv['variant_name']) ?>)</span><?php endif; ?></a><?php if ($inv['chua_chia']): ?> <a href="product_form.php?id=<?= (int) $inv['product_id'] ?>#bien-the" class="badge badge-red" title="Hàng này bán theo biến thể, số tồn chưa chia thì chưa bán được">Chưa chia biến thể</a><?php endif; ?></td>
           <td><?= e($inv['branch_name']) ?></td>
           <td class="text-right" style="font-weight:600;">
             <?php if (hasRole('ADMIN', 'MANAGER')): ?>
-              <form method="post" action="inventory_save.php" style="display:inline-flex;gap:4px;align-items:center;justify-content:flex-end;" onsubmit="return confirm('Sửa trực tiếp tồn kho — chỉ dùng khi chắc chắn, không lưu vết lý do như phiếu kiểm hàng. Tiếp tục?')">
+              <form method="post" action="inventory_save.php" style="display:inline-flex;gap:4px;align-items:center;justify-content:flex-end;" onsubmit="return confirm('Đặt lại số tồn của mặt hàng này? Nếu hàng đã có mua bán, phần chênh lệch được ghi thành phiếu kiểm hàng.')">
                 <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
                 <input type="hidden" name="product_id" value="<?= (int) $inv['product_id'] ?>">
                 <input type="hidden" name="variant_id" value="<?= (int) $inv['variant_id'] ?>">
@@ -102,7 +104,7 @@ $inventories = $stmt->fetchAll();
                 <input type="hidden" name="min_stock" value="<?= (int) $inv['min_stock'] ?>">
                 <input type="hidden" name="max_stock" value="<?= e((string) $inv['max_stock']) ?>">
                 <input type="hidden" name="storage_location" value="<?= e((string) $inv['storage_location']) ?>">
-                <input type="hidden" name="redirect" value="inventory.php<?= $_SERVER['QUERY_STRING'] ? '?' . e($_SERVER['QUERY_STRING']) : '' ?>">
+                <input type="hidden" name="redirect" value="inventory.php<?= !empty($_SERVER['QUERY_STRING']) ? '?' . e($_SERVER['QUERY_STRING']) : '' ?>">
                 <input type="number" name="quantity" step="0.001" value="<?= e(fmtQty($inv['quantity'])) ?>" style="width:80px;text-align:right;padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:13px;">
                 <button type="submit" class="btn btn-secondary" style="padding:3px 8px;font-size:12px;">Lưu</button>
               </form>

@@ -58,7 +58,7 @@ require_once __DIR__ . '/inc_header.php';
     </div>
     <div class="field"><label>Tên cửa hàng / công ty</label><input class="input" name="store_name" value="<?= e($values['store_name']) ?>" placeholder="vd: Cửa hàng ABC"></div>
     <div class="grid-2">
-      <div class="field"><label>Số điện thoại</label><input class="input" name="store_phone" value="<?= e($values['store_phone']) ?>"></div>
+      <div class="field"><label>Số điện thoại</label><input class="input" name="store_phone" inputmode="tel" value="<?= e($values['store_phone']) ?>"></div>
       <div class="field"><label>Email liên hệ</label><input class="input" type="email" name="store_email" value="<?= e($values['store_email']) ?>"></div>
     </div>
     <div class="field"><label>Địa chỉ</label><input class="input" name="store_address" value="<?= e($values['store_address']) ?>"></div>

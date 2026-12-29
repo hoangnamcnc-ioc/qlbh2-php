@@ -120,7 +120,7 @@ echo thanhTabNghiepVu('kho');
 </div>
 
 <div class="card" style="overflow-x:auto;">
-  <table>
+  <table class="xep-dt">
     <thead><tr><th>Sản phẩm</th><th style="width:90px;">PLU</th><th style="text-align:right;">Tổng tồn</th><th style="text-align:right;">Trên kệ</th><th style="width:110px;">Định mức kệ</th><th>Dễ mất</th><th></th><th>Lên kệ</th></tr></thead>
     <tbody>
     <?php if (!$rows): ?><tr><td colspan="8" class="muted" style="text-align:center;padding:24px;">Không có sản phẩm phù hợp.</td></tr><?php endif; ?>
@@ -128,7 +128,7 @@ echo thanhTabNghiepVu('kho');
         $low = (float) $r['shelf_min'] > 0 && (float) $r['shelf_qty'] <= (float) $r['shelf_min'];
         $trongKho = max(0.0, (float) $r['qty'] - (float) $r['shelf_qty']); ?>
       <tr style="<?= $low ? 'background:#fffbeb;' : '' ?>">
-          <td><form id="sv<?= (int) $r['id'] ?>" method="post" style="display:none;"><input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="save"><input type="hidden" name="product_id" value="<?= (int) $r['id'] ?>"><input type="hidden" name="branch_id" value="<?= $branchId ?>"></form>
+          <td class="xep-ten"><form id="sv<?= (int) $r['id'] ?>" method="post" style="display:none;"><input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="save"><input type="hidden" name="product_id" value="<?= (int) $r['id'] ?>"><input type="hidden" name="branch_id" value="<?= $branchId ?>"></form>
             <?= e($r['name']) ?><div class="muted" style="font-size:12px;"><?= e($r['sku']) ?><?= $low ? ' · <b style="color:#b45309;">sắp hết trên kệ' . ($trongKho > 0 ? ', kho còn ' . $fmt($trongKho) : ', kho hết hàng') . '</b>' : '' ?></div></td>
           <td><input form="sv<?= (int) $r['id'] ?>" class="input" name="plu" value="<?= e($r['plu'] ?? '') ?>" maxlength="5" style="width:80px;padding:4px 8px;"></td>
           <td style="text-align:right;"><?= $fmt($r['qty']) ?></td>

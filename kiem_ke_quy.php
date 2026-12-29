@@ -115,7 +115,7 @@ require_once __DIR__ . '/inc_header.php';
 
 <div class="card" style="overflow-x:auto;">
   <div style="font-weight:600;margin-bottom:8px;">Biên bản đã lập</div>
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Ngày</th><th>Chi nhánh</th><th style="text-align:right;">Số dư sổ</th><th style="text-align:right;">Đếm được</th><th style="text-align:right;">Chênh lệch</th><th>Người kiểm, ghi chú</th></tr></thead>
     <tbody>
     <?php if (!$hist): ?><tr><td colspan="6" class="muted" style="text-align:center;padding:24px;">Chưa có biên bản nào.</td></tr><?php endif; ?>

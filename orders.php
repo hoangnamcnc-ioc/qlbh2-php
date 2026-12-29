@@ -2,10 +2,7 @@
 require_once __DIR__ . '/inc_header.php';
 echo thanhTabNghiepVu('don');
 
-$statusLabels = [
-    'DRAFT' => 'Đặt hàng', 'APPROVED' => 'Duyệt', 'PACKED' => 'Đóng gói',
-    'SHIPPED' => 'Xuất kho', 'COMPLETED' => 'Hoàn thành', 'CANCELLED' => 'Đã hủy',
-];
+$statusLabels = TRANG_THAI_DON;
 $paymentStatusLabels = ['PAID' => 'Đã thanh toán', 'PARTIAL' => 'Trả một phần', 'UNPAID' => 'Chưa thanh toán'];
 
 $status = $_GET['status'] ?? '';
@@ -138,14 +135,14 @@ $exportQuery = http_build_query(array_filter([
       <option value="<?= (int) $s['id'] ?>" <?= $sourceId === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?></option>
     <?php endforeach; ?>
   </select>
-  <input type="date" name="from" class="input" style="max-width:160px;" value="<?= e($fromDate) ?>">
-  <input type="date" name="to" class="input" style="max-width:160px;" value="<?= e($toDate) ?>">
+  <input type="date" name="from" title="Từ ngày" aria-label="Từ ngày" class="input" style="max-width:160px;" value="<?= e($fromDate) ?>">
+  <input type="date" name="to" title="Đến ngày" aria-label="Đến ngày" class="input" style="max-width:160px;" value="<?= e($toDate) ?>">
   <button type="submit" class="btn btn-secondary">Lọc</button>
   <a href="orders.php" class="btn btn-secondary">Xóa lọc</a>
 </form>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt">
     <thead>
       <tr><th style="width:32px;"></th><th>Mã đơn hàng</th><th>Ngày tạo</th><th>Khách hàng</th><th>Nhân viên</th><th>Kênh bán</th><th>Trạng thái</th><th>Thanh toán</th><th class="text-right">Tổng tiền</th><th></th></tr>
     </thead>
@@ -156,7 +153,7 @@ $exportQuery = http_build_query(array_filter([
       <?php foreach ($orders as $o): ?>
         <tr>
           <td><a href="#" class="quick-toggle" data-id="<?= (int) $o['id'] ?>" style="text-decoration:none;">▸</a></td>
-          <td><a href="order_view.php?id=<?= (int) $o['id'] ?>" style="font-family:monospace;"><?= e($o['code']) ?></a></td>
+          <td class="xep-ten"><a href="order_view.php?id=<?= (int) $o['id'] ?>" style="font-family:monospace;"><?= e($o['code']) ?></a></td>
           <td class="muted"><?= date('d/m/Y H:i', strtotime($o['created_at'])) ?></td>
           <td><?= e($o['customer_name'] ?: 'Khách lẻ') ?></td>
           <td class="muted"><?= e($o['staff_name']) ?></td>

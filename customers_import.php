@@ -139,7 +139,7 @@ require_once __DIR__ . '/inc_header.php';
       Tải lên file <b>Excel (.xlsx)</b>. Dòng đầu tiên phải là <b>dòng tiêu đề ghi tên cột</b> —
       thứ tự các cột thế nào cũng được, hệ thống tự nhận theo tên cột.
     </p>
-    <table class="data-table" style="margin-bottom:14px;">
+    <table class="bang-gon data-table" style="margin-bottom:14px;">
       <thead><tr><th>Cột</th><th>Bắt buộc</th><th>Tên cột chấp nhận</th></tr></thead>
       <tbody>
         <?php foreach (CUSTOMER_IMPORT_SPEC as $def): ?>

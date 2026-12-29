@@ -97,7 +97,7 @@ $section = static function (string $title, string $hint, int $count): void {
 
 <?php $section('Công nợ khách không khớp chi tiết', 'Nợ ghi trên hồ sơ khách khác tổng các dòng lịch sử công nợ.', count($debtMismatch)); ?>
 <?php if ($debtMismatch): ?>
-<div class="card" style="padding:0;overflow-x:auto;"><table>
+<div class="card" style="padding:0;overflow-x:auto;"><table class="xep-dt">
   <thead><tr><th>Khách</th><th>SĐT</th><th class="text-right">Nợ trên hồ sơ</th><th class="text-right">Tổng chi tiết</th><th class="text-right">Lệch</th></tr></thead>
   <tbody><?php foreach ($debtMismatch as $r): ?>
     <tr>
@@ -113,12 +113,12 @@ $section = static function (string $title, string $hint, int $count): void {
 
 <?php $section('Tiền thu của đơn không khớp sổ quỹ', 'Số "đã thanh toán" trên đơn khác tổng các phiếu THU trong sổ quỹ gắn với đơn đó (tiền hoàn do trả hàng không tính).', count($paidMismatch)); ?>
 <?php if ($paidMismatch): ?>
-<div class="card" style="padding:0;overflow-x:auto;"><table>
+<div class="card" style="padding:0;overflow-x:auto;"><table class="xep-dt">
   <thead><tr><th>Đơn</th><th>Trạng thái</th><th class="text-right">Đã thanh toán trên đơn</th><th class="text-right">Tổng phiếu thu</th></tr></thead>
   <tbody><?php foreach ($paidMismatch as $r): ?>
     <tr>
       <td><a href="order_view.php?id=<?= (int) $r['id'] ?>"><?= e($r['code']) ?></a></td>
-      <td><?= e($r['status']) ?></td>
+      <td><?= e(TRANG_THAI_DON[$r['status']] ?? $r['status']) ?></td>
       <td class="text-right"><?= money($r['paid_amount']) ?></td>
       <td class="text-right"><?= money($r['so_quy']) ?></td>
     </tr>
@@ -128,7 +128,7 @@ $section = static function (string $title, string $hint, int $count): void {
 
 <?php $section('Đơn đã hủy nhưng sổ quỹ còn tiền', 'Đơn hủy phải có phiếu chi hoàn đủ số đã thu.', count($cancelMismatch)); ?>
 <?php if ($cancelMismatch): ?>
-<div class="card" style="padding:0;overflow-x:auto;"><table>
+<div class="card" style="padding:0;overflow-x:auto;"><table class="xep-dt">
   <thead><tr><th>Đơn</th><th class="text-right">Còn trong sổ quỹ</th></tr></thead>
   <tbody><?php foreach ($cancelMismatch as $r): ?>
     <tr>
@@ -141,7 +141,7 @@ $section = static function (string $title, string $hint, int $count): void {
 
 <?php $section('Tồn kho âm', 'Bán nhiều hơn số đã nhập — thường do chưa nhập hàng kịp hoặc bật "cho phép bán khi hết hàng".', count($negativeStock)); ?>
 <?php if ($negativeStock): ?>
-<div class="card" style="padding:0;overflow-x:auto;"><table>
+<div class="card" style="padding:0;overflow-x:auto;"><table class="xep-dt">
   <thead><tr><th>Sản phẩm</th><th>Mã</th><th>Chi nhánh</th><th class="text-right">Tồn</th></tr></thead>
   <tbody><?php foreach ($negativeStock as $r): ?>
     <tr>
@@ -154,7 +154,7 @@ $section = static function (string $title, string $hint, int $count): void {
 
 <?php $section('Ca bán hàng lệch tiền (30 ngày gần đây)', 'Tiền đếm thực tế khi đóng ca khác tiền mặt dự kiến.', count($shiftDiffs)); ?>
 <?php if ($shiftDiffs): ?>
-<div class="card" style="padding:0;overflow-x:auto;"><table>
+<div class="card" style="padding:0;overflow-x:auto;"><table class="xep-dt">
   <thead><tr><th>Chi nhánh</th><th>Đóng ca lúc</th><th class="text-right">Dự kiến</th><th class="text-right">Đếm thực tế</th><th class="text-right">Lệch</th></tr></thead>
   <tbody><?php foreach ($shiftDiffs as $r): ?>
     <tr>

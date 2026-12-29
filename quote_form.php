@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($discount > $sub) {
         $error = 'Giảm giá không được lớn hơn tổng tiền hàng.';
     } elseif (!$branchId) {
-        $error = 'Tài khoản chưa được gán chi nhánh.';
+        $error = LOI_CHUA_CO_CHI_NHANH;
     } else {
         $cid = null;
         if ($phone !== '') {
@@ -57,8 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $pdo->beginTransaction();
         try {
-            $n = (int) $pdo->query('SELECT COUNT(*) FROM quotes WHERE tenant_id = ' . $tenantId)->fetchColumn() + 1;
-            $code = 'BG' . date('ym') . str_pad((string) $n, 4, '0', STR_PAD_LEFT);
+            $code = maTiepTheo($pdo, 'quotes', $tenantId, 'BG' . date('ym'), 4);
             $pdo->prepare('INSERT INTO quotes (tenant_id, branch_id, code, customer_id, customer_name, customer_phone, customer_address, valid_until, discount, total, note, created_by_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
                 ->execute([$tenantId, $branchId, $code, $cid, $name, $phone ?: null, $address ?: null, date('Y-m-d', strtotime("+$days days")), $discount, $sub - $discount, $note ?: null, $currentUser['id']]);
             $qid = (int) $pdo->lastInsertId();
@@ -86,7 +85,7 @@ require_once __DIR__ . '/inc_header.php';
   <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="lines_json" id="lines_json">
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px;">
     <div><label>Tên khách hàng</label><input class="input" name="customer_name" value="<?= e($old['name']) ?>" required></div>
-    <div><label>Số điện thoại</label><input class="input" name="customer_phone" value="<?= e($old['phone']) ?>"></div>
+    <div><label>Số điện thoại</label><input class="input" name="customer_phone" inputmode="tel" value="<?= e($old['phone']) ?>"></div>
     <div><label>Địa chỉ</label><input class="input" name="customer_address" value="<?= e($old['address']) ?>"></div>
     <div><label>Hiệu lực (ngày)</label><input class="input" type="number" min="1" max="365" name="valid_days" value="<?= (int) $old['valid_days'] ?>"></div>
   </div>
@@ -94,7 +93,7 @@ require_once __DIR__ . '/inc_header.php';
     <input type="text" id="search-input" class="input" placeholder="Tìm sản phẩm theo tên, SKU hoặc mã vạch..." autocomplete="off">
     <div id="search-results" style="display:none;position:absolute;z-index:10;margin-top:4px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:6px;box-shadow:0 8px 20px -8px rgba(0,0,0,.2);max-height:260px;overflow:auto;"></div>
   </div>
-  <div style="overflow-x:auto;"><table>
+  <div style="overflow-x:auto;"><table class="xep-dt" data-ten="0">
     <thead><tr><th>Sản phẩm</th><th style="width:110px;">Số lượng</th><th style="width:150px;">Đơn giá</th><th style="text-align:right;width:140px;">Thành tiền</th><th style="width:44px;"></th></tr></thead>
     <tbody id="lines-body"></tbody>
   </table></div>

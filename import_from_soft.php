@@ -198,10 +198,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $result['san_pham']['them']++;
             }
 
-            logActivity('IMPORT_FROM_SOFT', json_encode([
-                'danh_muc' => $result['danh_muc'], 'nha_cung_cap' => $result['nha_cung_cap'],
-                'khach_hang' => $result['khach_hang'], 'san_pham' => $result['san_pham'],
-            ], JSON_UNESCAPED_UNICODE));
+            logActivity('IMPORT_FROM_SOFT', "thêm {$result['san_pham']['them']} sản phẩm, {$result['khach_hang']['them']} khách hàng, {$result['nha_cung_cap']['them']} nhà cung cấp, {$result['danh_muc']['them']} nhóm hàng");
             $pdo->commit();
             } catch (Throwable $ex) {
                 if ($pdo->inTransaction()) $pdo->rollBack();

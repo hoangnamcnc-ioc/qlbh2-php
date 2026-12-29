@@ -25,9 +25,7 @@ if (!$customer) {
     exit;
 }
 
-$spendStmt = $pdo->prepare("SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = ? AND status NOT IN ('CANCELLED','DRAFT')");
-$spendStmt->execute([$customer['id']]);
-$totalSpend = (float) $spendStmt->fetchColumn();
+$totalSpend = tongMuaCuaKhach($pdo, (int) $customer['id']);
 
 $tierStmt = $pdo->prepare(
     'SELECT discount_percent FROM customer_tiers WHERE is_active = 1 AND min_spend <= ? AND tenant_id = ? ORDER BY min_spend DESC LIMIT 1'

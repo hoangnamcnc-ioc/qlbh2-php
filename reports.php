@@ -27,78 +27,37 @@ if (!in_array($topN, [10, 20, 50, 100], true)) {
 // loc b.tenant_id o MOI truy van, neu khong se gop nham doanh thu/loi nhuan/ton kho... cua
 // tat ca tenant khac trong he thong vao 1 bao cao chung.
 
-// --- Doanh thu & lãi gộp trong kỳ ---
-$stmt = $pdo->prepare(
-    "SELECT COUNT(*) AS order_count, COALESCE(SUM(o.total_amount),0) AS revenue
-     FROM orders o JOIN branches b ON b.id = o.branch_id
-     WHERE o.created_at BETWEEN ? AND ? AND o.status NOT IN ('CANCELLED','DRAFT') AND b.tenant_id = ?"
-);
-$stmt->execute([$fromDt, $toDt, $tenantId]);
-$salesSummary = $stmt->fetch();
+// --- Doanh thu & lãi gộp trong kỳ (cách tính dùng chung, xem laiGopTrongKy trong inc_functions.php) ---
+$bc = laiGopTrongKy($pdo, $tenantId, 0, $fromDt, $toDt);
+$salesSummary = ['order_count' => $bc['so_don'], 'revenue' => $bc['doanh_thu']];
+$returnsTotal = $bc['tra'];
+$totalCost = $bc['gia_von'];
+$vatTuQua = $bc['vat_tu'];
+$grossProfit = $bc['lai'];
+[$dkDon, $tsDon] = phamViDonHang($tenantId, 0);
+$tsKy = [$fromDt, $toDt, ...$tsDon];
 
-// Tra hang trong ky: tru khoi doanh thu (so tien da hoan khach) de bao cao khop voi so quy.
+// --- Top sản phẩm bán chạy (đã bớt hàng khách trả lại) ---
 $stmt = $pdo->prepare(
-    "SELECT COALESCE(SUM(r.refund_amount),0) FROM order_returns r
-     JOIN orders o ON o.id = r.order_id JOIN branches b ON b.id = o.branch_id
-     WHERE r.created_at BETWEEN ? AND ? AND b.tenant_id = ?"
+    "SELECT CASE WHEN v.name IS NOT NULL THEN CONCAT(p.name, ' - ', v.name) ELSE p.name END AS name, p.sku, SUM(h.sl) AS qty, SUM(h.tien) AS total
+     FROM " . sqlHangBanThuan($dkDon) . " h JOIN products p ON p.id = h.product_id LEFT JOIN product_variants v ON v.id = h.variant_id
+     GROUP BY h.product_id, h.variant_id HAVING qty > 0 ORDER BY qty DESC LIMIT $topN"
 );
-$stmt->execute([$fromDt, $toDt, $tenantId]);
-$returnsTotal = (float) $stmt->fetchColumn();
-$salesSummary['revenue'] = (float) $salesSummary['revenue'] - $returnsTotal;
-
-// Dung gia von da chot san TAI THOI DIEM BAN (oi.cost_price) thay vi gia von hien tai cua san
-// pham - tranh bao cao lai gop cua ky trong qua khu bi tinh lai moi khi gia nhap thay doi sau
-// nay. COALESCE ve gia hien tai chi la fallback cho don hang rat cu truoc khi co cot nay.
-$stmt = $pdo->prepare(
-    "SELECT COALESCE(SUM(oi.quantity * COALESCE(oi.cost_price, v.cost_price, p.cost_price)),0) AS total_cost
-     FROM order_items oi
-     JOIN orders o ON o.id = oi.order_id
-     JOIN branches b ON b.id = o.branch_id
-     JOIN products p ON p.id = oi.product_id
-     LEFT JOIN product_variants v ON v.id = oi.variant_id
-     WHERE o.created_at BETWEEN ? AND ? AND o.status NOT IN ('CANCELLED','DRAFT') AND b.tenant_id = ?"
-);
-$stmt->execute([$fromDt, $toDt, $tenantId]);
-$totalCost = (float) $stmt->fetch()['total_cost'];
-
-// Gia von cua hang da tra lai kho trong ky cung duoc tru de lai gop khong bi tinh sai.
-$stmt = $pdo->prepare(
-    "SELECT COALESCE(SUM(ri.quantity * COALESCE(oi.cost_price, v.cost_price, p.cost_price)),0)
-     FROM order_return_items ri
-     JOIN order_returns r ON r.id = ri.return_id
-     JOIN order_items oi ON oi.id = ri.order_item_id
-     JOIN orders o ON o.id = r.order_id JOIN branches b ON b.id = o.branch_id
-     JOIN products p ON p.id = oi.product_id
-     LEFT JOIN product_variants v ON v.id = oi.variant_id
-     WHERE r.created_at BETWEEN ? AND ? AND b.tenant_id = ?"
-);
-$stmt->execute([$fromDt, $toDt, $tenantId]);
-$totalCost -= (float) $stmt->fetchColumn();
-$grossProfit = (float) $salesSummary['revenue'] - $totalCost;
-
-// --- Top sản phẩm bán chạy ---
-$stmt = $pdo->prepare(
-    "SELECT CASE WHEN v.name IS NOT NULL THEN CONCAT(p.name, ' - ', v.name) ELSE p.name END AS name,
-            p.sku, SUM(oi.quantity) AS qty, SUM(oi.line_total) AS total
-     FROM order_items oi
-     JOIN orders o ON o.id = oi.order_id
-     JOIN branches b ON b.id = o.branch_id
-     JOIN products p ON p.id = oi.product_id
-     LEFT JOIN product_variants v ON v.id = oi.variant_id
-     WHERE o.created_at BETWEEN ? AND ? AND o.status NOT IN ('CANCELLED','DRAFT') AND b.tenant_id = ?
-     GROUP BY oi.product_id, oi.variant_id ORDER BY qty DESC LIMIT $topN"
-);
-$stmt->execute([$fromDt, $toDt, $tenantId]);
+$stmt->execute([...$tsKy, ...$tsKy]);
 $topProducts = $stmt->fetchAll();
 
-// --- Top khách hàng ---
+// --- Top khách hàng (đã bớt hàng trả lại) ---
 $stmt = $pdo->prepare(
-    "SELECT c.name, c.phone, COUNT(o.id) AS order_count, SUM(o.total_amount) AS total
-     FROM orders o JOIN branches b ON b.id = o.branch_id JOIN customers c ON c.id = o.customer_id
-     WHERE o.created_at BETWEEN ? AND ? AND o.status NOT IN ('CANCELLED','DRAFT') AND b.tenant_id = ?
-     GROUP BY o.customer_id ORDER BY total DESC LIMIT $topN"
+    "SELECT c.name, c.phone, SUM(t.so) AS order_count, SUM(t.tien) AS total FROM (
+        SELECT o.customer_id, COUNT(*) AS so, SUM(o.total_amount) AS tien FROM orders o
+         WHERE o.created_at BETWEEN ? AND ? AND o.status NOT IN ('CANCELLED','DRAFT')$dkDon AND o.customer_id IS NOT NULL GROUP BY o.customer_id
+        UNION ALL
+        SELECT o.customer_id, 0, -SUM(r.refund_amount) FROM order_returns r JOIN orders o ON o.id = r.order_id
+         WHERE r.created_at BETWEEN ? AND ?$dkDon AND o.customer_id IS NOT NULL GROUP BY o.customer_id
+     ) t JOIN customers c ON c.id = t.customer_id
+     GROUP BY t.customer_id HAVING total > 0 ORDER BY total DESC LIMIT $topN"
 );
-$stmt->execute([$fromDt, $toDt, $tenantId]);
+$stmt->execute([...$tsKy, ...$tsKy]);
 $topCustomers = $stmt->fetchAll();
 
 // --- Doanh thu theo ngày ---
@@ -154,8 +113,10 @@ $retCh = $pdo->prepare(
 $retCh->execute([$fromDt, $toDt, $tenantId]);
 $retChMap = [];
 foreach ($retCh->fetchAll() as $r) { $retChMap[$r['channel_name']] = (float) $r['tra_hang']; }
-foreach ($byChannel as &$rowCh) { $rowCh['total'] = (float) $rowCh['total'] - ($retChMap[$rowCh['channel_name']] ?? 0); }
+foreach ($byChannel as &$rowCh) { $rowCh['total'] = (float) $rowCh['total'] - ($retChMap[$rowCh['channel_name']] ?? 0); unset($retChMap[$rowCh['channel_name']]); }
 unset($rowCh);
+// Kenh trong ky chi co hang tra lai cua don ky truoc: van hien de tong cac kenh bang doanh thu trong ky
+foreach ($retChMap as $ten => $v) { $byChannel[] = ['channel_name' => $ten, 'order_count' => 0, 'total' => -$v]; }
 
 // --- Doanh thu theo phương thức thanh toán ---
 $paymentLabels = ['CASH' => 'Tiền mặt', 'BANK_TRANSFER' => 'Chuyển khoản', 'CARD' => 'Quẹt thẻ', 'QR_CODE' => 'Quét mã QR'];
@@ -178,15 +139,16 @@ $stmt = $pdo->prepare(
 $stmt->execute([$fromDt, $toDt, $tenantId]);
 $byStaff = $stmt->fetchAll();
 $retSt = $pdo->prepare(
-    "SELECT o.sold_by_id, COALESCE(SUM(r.refund_amount),0) AS tra_hang
+    "SELECT o.sold_by_id, u.name AS staff_name, COALESCE(SUM(r.refund_amount),0) AS tra_hang
      FROM order_returns r JOIN orders o ON o.id = r.order_id JOIN branches b ON b.id = o.branch_id JOIN users u ON u.id = o.sold_by_id
      WHERE r.created_at BETWEEN ? AND ? AND b.tenant_id = ? GROUP BY o.sold_by_id"
 );
 $retSt->execute([$fromDt, $toDt, $tenantId]);
 $retStMap = [];
-foreach ($retSt->fetchAll() as $r) { $retStMap[$r['sold_by_id']] = (float) $r['tra_hang']; }
-foreach ($byStaff as &$rowSt) { $rowSt['total'] = (float) $rowSt['total'] - ($retStMap[$rowSt['sold_by_id']] ?? 0); }
+foreach ($retSt->fetchAll() as $r) { $retStMap[$r['sold_by_id']] = $r; }
+foreach ($byStaff as &$rowSt) { $rowSt['total'] = (float) $rowSt['total'] - (float) ($retStMap[$rowSt['sold_by_id']]['tra_hang'] ?? 0); unset($retStMap[$rowSt['sold_by_id']]); }
 unset($rowSt);
+foreach ($retStMap as $r) { $byStaff[] = ['sold_by_id' => $r['sold_by_id'], 'staff_name' => $r['staff_name'], 'order_count' => 0, 'total' => -(float) $r['tra_hang']]; }
 
 // --- Trả hàng trong kỳ ---
 $stmt = $pdo->prepare(
@@ -263,7 +225,7 @@ $stmt = $pdo->prepare(
     "SELECT COALESCE(SUM(CASE WHEN ce.type='RECEIPT' THEN ce.amount ELSE 0 END),0) AS total_receipt,
             COALESCE(SUM(CASE WHEN ce.type='PAYMENT' THEN ce.amount ELSE 0 END),0) AS total_payment
      FROM cashbook_entries ce JOIN branches b ON b.id = ce.branch_id
-     WHERE ce.created_at BETWEEN ? AND ? AND b.tenant_id = ?"
+     WHERE ce.created_at BETWEEN ? AND ? AND b.tenant_id = ? AND (ce.category IS NULL OR ce.category <> 'TRANSFER')"
 );
 $stmt->execute([$fromDt, $toDt, $tenantId]);
 $cashSummary = $stmt->fetch();
@@ -281,6 +243,7 @@ if (isset($_GET['export'])) {
         ['Doanh thu thuần (đã trừ hàng trả lại)', $n($salesSummary['revenue']), '', '', ''],
         ['Số đơn hàng', (string) (int) $salesSummary['order_count'], '', '', ''],
         ['Giá vốn hàng bán', $n($totalCost), '', '', ''],
+        ['Vật tư, quà tặng kèm đơn', $n($vatTuQua), '', '', ''],
         ['Lãi gộp ước tính', $n($grossProfit), '', '', ''],
         ['Hàng khách trả lại', $n($returnsTotal), '', '', ''],
         ['Tổng thu (sổ quỹ)', $n($cashSummary['total_receipt']), '', '', ''],
@@ -342,6 +305,7 @@ if (isset($_GET['export'])) {
   <div class="card">
     <div class="muted" style="font-size:12px;text-transform:uppercase;margin-bottom:4px;">Lãi gộp ước tính</div>
     <div style="font-size:20px;font-weight:700;color:<?= $grossProfit >= 0 ? '#059669' : '#dc2626' ?>;"><?= money($grossProfit) ?></div>
+    <div class="muted" style="font-size:12px;margin-top:2px;">giá vốn <?= money($totalCost) ?><?php if ($vatTuQua > 0): ?>, vật tư và quà kèm đơn <?= money($vatTuQua) ?><?php endif; ?></div>
   </div>
   <div class="card">
     <div class="muted" style="font-size:12px;text-transform:uppercase;margin-bottom:4px;">Giá trị tồn kho hiện tại</div>
@@ -360,7 +324,7 @@ if (isset($_GET['export'])) {
   <div>
     <h2 style="font-size:16px;font-weight:600;margin:0 0 12px;">Top sản phẩm bán chạy</h2>
     <div class="card" style="padding:0;overflow-x:auto;">
-      <table>
+      <table class="bang-gon">
         <thead><tr><th>Sản phẩm</th><th class="text-right">SL bán</th><th class="text-right">Doanh thu</th></tr></thead>
         <tbody>
           <?php if (!$topProducts): ?>
@@ -530,7 +494,7 @@ if (isset($_GET['export'])) {
   <div>
     <h3 style="font-size:14px;font-weight:600;margin:0 0 12px;">Nhập hàng theo nhà cung cấp</h3>
     <div class="card" style="padding:0;overflow-x:auto;">
-      <table>
+      <table class="bang-gon">
         <thead><tr><th>Nhà cung cấp</th><th class="text-right">Số phiếu</th><th class="text-right">Tổng tiền</th></tr></thead>
         <tbody>
           <?php if (!$purchaseBySupplier): ?>
@@ -550,7 +514,7 @@ if (isset($_GET['export'])) {
   <div>
     <h3 style="font-size:14px;font-weight:600;margin:0 0 12px;">Nhập hàng theo sản phẩm</h3>
     <div class="card" style="padding:0;overflow-x:auto;">
-      <table>
+      <table class="bang-gon">
         <thead><tr><th>Sản phẩm</th><th class="text-right">SL nhập</th><th class="text-right">Tổng tiền</th></tr></thead>
         <tbody>
           <?php if (!$purchaseByProduct): ?>
@@ -571,7 +535,7 @@ if (isset($_GET['export'])) {
 
 <h2 style="font-size:16px;font-weight:600;margin:0 0 12px;">Tồn kho theo sản phẩm (top giá trị cao nhất)</h2>
 <div class="card" style="padding:0;overflow-x:auto;margin-bottom:24px;">
-  <table>
+  <table class="bang-gon">
     <thead><tr><th>SKU</th><th>Sản phẩm</th><th class="text-right">Tồn kho</th><th class="text-right">Giá trị tồn</th></tr></thead>
     <tbody>
       <?php if (!$stockByProduct): ?>

@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($name === '') {
         $error = 'Vui lòng nhập tên nhà cung cấp';
     } elseif ($taxCode === null) {
-        $error = 'Mã số thuế bắt buộc nhập và phải gồm 10 số (hoặc 13 số: 10 số + 3 số chi nhánh, ví dụ 0312345678-001)';
+        $error = LOI_MA_SO_THUE;
     } elseif ($address === '') {
         $error = 'Vui lòng nhập địa chỉ nhà cung cấp';
     } else {
@@ -52,7 +52,7 @@ require_once __DIR__ . '/inc_header.php';
     <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
     <div class="grid-2">
       <div class="field"><label>Tên nhà cung cấp *</label><input class="input" name="name" required></div>
-      <div class="field"><label>Mã số thuế *</label><input class="input" name="tax_code" required maxlength="14" placeholder="10 hoặc 13 số"></div>
+      <div class="field"><label>Mã số thuế *</label><input class="input" name="tax_code" required maxlength="14" placeholder="10 số; cá nhân: 12 số căn cước"></div>
     </div>
     <div class="grid-2">
       <div class="field"><label>Số điện thoại</label><input class="input" name="phone" inputmode="tel"></div>
@@ -73,7 +73,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 <?php endif; ?>
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Tên nhà cung cấp</th><th>Mã số thuế</th><th>Nhóm ngành</th><th>SĐT</th><th>Địa chỉ</th><th class="text-right">Công nợ phải trả</th></tr></thead>
     <tbody>
       <?php if (!$suppliers): ?>

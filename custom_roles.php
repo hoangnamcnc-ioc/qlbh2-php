@@ -52,14 +52,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('custom_roles.php?updated=1');
     } elseif ($action === 'delete') {
         $id = (int) ($_POST['id'] ?? 0);
-        $own = $pdo->prepare('SELECT id FROM custom_roles WHERE id = ? AND tenant_id = ?');
+        $own = $pdo->prepare('SELECT name FROM custom_roles WHERE id = ? AND tenant_id = ?');
         $own->execute([$id, $tenantId]);
-        if ($own->fetch()) {
+        if (($tenVaiTroRieng = $own->fetchColumn()) !== false) {
             // Nhan vien dang gan vai tro nay tu dong ve lai CASHIER thuong (khong con quyen thao
             // tac nao ngoai muc mac dinh) thay vi bi khoa tai khoan hay loi ngam.
             $pdo->prepare('UPDATE users SET custom_role_id = NULL WHERE custom_role_id = ?')->execute([$id]);
             $pdo->prepare('DELETE FROM custom_roles WHERE id = ?')->execute([$id]);
-            logActivity('CUSTOM_ROLE_DELETE', "id=$id");
+            logActivity('CUSTOM_ROLE_DELETE', $tenVaiTroRieng);
         }
         redirect('custom_roles.php?deleted=1');
     }
@@ -115,7 +115,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="bang-gon">
     <thead><tr><th>Vai trò</th><th>Được thao tác trên</th><th class="text-center">Số người dùng</th><th></th></tr></thead>
     <tbody>
       <?php if (!$roles): ?>

@@ -37,6 +37,7 @@ $khuyenMai = array_map(static fn(array $r): array => ['min' => (float) $r['min_o
       <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
       <label class="muted" style="font-size:13px;margin:0;white-space:nowrap;">Đang bán tại:</label>
       <select name="branch_id" class="input" style="max-width:200px;" onchange="this.form.submit()">
+        <?php if (!$branchId): ?><option value="" selected>— Chọn chi nhánh —</option><?php endif; ?>
         <?php foreach ($allBranches as $b): ?>
           <option value="<?= (int) $b['id'] ?>" <?= $branchId === (int) $b['id'] ? 'selected' : '' ?>><?= e($b['name']) ?></option>
         <?php endforeach; ?>
@@ -63,7 +64,7 @@ $khuyenMai = array_map(static fn(array $r): array => ['min' => (float) $r['min_o
 </div>
 
 <?php if (!$branchId): ?>
-  <div class="alert alert-warning">Tài khoản của bạn chưa được gán chi nhánh, không thể bán hàng. Liên hệ quản trị viên.</div>
+  <div class="alert alert-warning"><?= $canSwitchBranch ? 'Hãy chọn chi nhánh ở ô "Đang bán tại" phía trên để bắt đầu bán hàng.' : 'Tài khoản của bạn chưa được gán chi nhánh nên chưa bán hàng được. Nhờ quản trị viên gán ở mục Nhân viên.' ?></div>
 <?php endif; ?>
 
 <div id="offline-banner" style="display:none;" class="alert alert-warning">
@@ -284,7 +285,7 @@ $khuyenMai = array_map(static fn(array $r): array => ['min' => (float) $r['min_o
       <label>Chiết khấu đơn (F6, không bắt buộc)</label>
       <div style="display:flex;gap:8px;">
         <input type="number" min="0" id="manual-discount-value" class="input" placeholder="0" style="flex:1;">
-        <select id="manual-discount-type" class="input" style="max-width:90px;">
+        <select id="manual-discount-type" aria-label="Giảm theo số tiền hay phần trăm" class="input" style="max-width:90px;">
           <option value="AMOUNT">VNĐ</option>
           <option value="PERCENT">%</option>
         </select>

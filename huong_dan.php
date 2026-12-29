@@ -34,7 +34,7 @@ require_once __DIR__ . '/inc_header.php';
     <li>Vào <b>Cấu hình → Cấu hình</b> để đặt tên cửa hàng, logo, thông tin in hóa đơn trước khi bán hàng.</li>
     <li>Vào <b>Sản phẩm → Danh mục / Nhãn hiệu</b> tạo trước các nhóm hàng bạn đang bán.</li>
     <li>Vào <b>Sản phẩm → Danh sách sản phẩm</b> thêm sản phẩm (giá bán, giá vốn, mã vạch nếu có) — hoặc xem mục <a href="#nhap-du-lieu">2. Nhập dữ liệu có sẵn từ Excel</a> nếu bạn đã có sẵn danh sách hàng trăm sản phẩm trong file Excel, không cần gõ tay từng dòng.</li>
-    <li>Vào <b>Sản phẩm → Nhập hàng</b> nhập số lượng tồn kho ban đầu (hoặc nhập nhanh từ file, xem mục 2 bên dưới).</li>
+    <li>Khai hàng đang có sẵn: điền ô <b>Tồn kho ban đầu</b> khi thêm sản phẩm, hoặc nhập cả loạt từ file (mục 2 bên dưới). Hàng mua thêm về sau thì lập phiếu ở <b>Sản phẩm → Nhập hàng</b> để sổ quỹ và nợ nhà cung cấp tính đúng.</li>
     <li>Vào <b>Bán hàng (POS)</b> và bắt đầu bán — đơn hàng, tồn kho, sổ quỹ sẽ tự động cập nhật theo nhau.</li>
   </ol>
 </div>
@@ -47,7 +47,7 @@ require_once __DIR__ . '/inc_header.php';
       <b>Tên sản phẩm</b> (hoặc "Tên hàng") là bắt buộc; các cột khác như Mã hàng, Mã vạch, Đơn vị
       tính, Giá vốn, Giá bán có thì tốt, không có cũng được. Nếu file không có cột mã hàng, hệ
       thống tự sinh mã. Sản phẩm trùng mã hàng sẽ được cập nhật thay vì tạo trùng.</li>
-    <li><b>Nhập tồn kho</b>: sau khi đã có sản phẩm, vào <b>Sản phẩm → Quản lý kho → Nhập tồn kho
+    <li><b>Nhập tồn kho</b>: sau khi đã có sản phẩm, vào <b>Sản phẩm → Kho → Nhập tồn kho
       từ file</b>, chọn chi nhánh rồi tải file có cột <b>Mã hàng</b> và <b>Số lượng tồn</b>. Số
       lượng nhập vào sẽ <b>thay thế</b> số tồn hiện có, không cộng dồn.</li>
     <li><b>Nhập khách hàng</b>: vào <b>Khách hàng → Danh sách khách hàng → Nhập file</b>. Chỉ cần
@@ -160,7 +160,7 @@ require_once __DIR__ . '/inc_header.php';
 <div class="card" id="so-quy-bao-cao" style="margin-bottom:24px;">
   <h2 style="font-size:16px;font-weight:700;margin:0 0 10px;">10. Sổ quỹ &amp; báo cáo</h2>
   <ul style="line-height:1.9;">
-    <li><b>Sổ quỹ</b>: mọi khoản thu/chi từ bán hàng, thu nợ, trả nợ NCC được tự động ghi vào đây; có thể ghi thêm khoản thu/chi tay (ví dụ tiền điện nước, thuê mặt bằng).</li>
+    <li><b>Sổ quỹ</b>: mọi khoản thu/chi từ bán hàng, thu nợ, trả nợ NCC được tự động ghi vào đây; có thể ghi thêm khoản thu/chi tay (ví dụ tiền điện nước, thuê mặt bằng). Nộp tiền mặt vào ngân hàng hoặc rút về thì chọn loại <b>Nộp tiền mặt vào tài khoản</b> hoặc <b>Rút tài khoản về tiền mặt</b>, đừng ghi thành khoản thu, khoản chi.</li>
     <li><b>Báo cáo</b>: doanh thu theo ngày/kênh/nhân viên, top sản phẩm bán chạy, top khách hàng, giá trị tồn kho, lãi gộp ước tính theo khoảng thời gian tùy chọn.</li>
   </ul>
 </div>
@@ -168,8 +168,12 @@ require_once __DIR__ . '/inc_header.php';
 <div class="card" id="ke-toan" style="margin-bottom:24px;">
   <h2 style="font-size:16px;font-weight:700;margin:0 0 10px;">11. Kế toán &amp; thuế</h2>
   <ul style="line-height:1.9;">
-    <li><b>Ước tính thuế hộ kinh doanh</b>: tự tính thuế GTGT/TNCN ước tính theo doanh thu năm và ngưỡng miễn thuế hiện hành (chỉ áp dụng đúng cho ngành bán lẻ hàng hóa thông thường — nếu có thêm ngành dịch vụ/sản xuất, số liệu chỉ mang tính tham khảo).</li>
-    <li><b>Sổ sách theo Thông tư 152/2025/TT-BTC</b>: tự sinh đúng mẫu sổ theo doanh thu và nhóm nộp thuế bạn chọn (S1a/S2a/S2b/S2c/S2d/S2e-HKD) — chọn đúng "Nhóm nộp thuế" ở đầu trang nếu doanh thu đã vượt ngưỡng miễn thuế.</li>
+    <li><b>Ước tính thuế</b> (<a href="accounting.php">Kế toán và Thuế</a>): tự tính GTGT, TNCN theo doanh thu năm và ngành nghề. Hàng bán lại tính 1% + 0,5%, dịch vụ 5% + 2%; cửa hàng tự sản xuất, cho thuê đồ... thì đặt ngành nghề riêng cho nhóm hàng ở khung "Ngành nghề tính thuế".</li>
+    <li><b>Giảm 20% thuế GTGT</b> (áp dụng đến hết 31/12/2026): chỉ khi hóa đơn bán hàng có ghi phần giảm. Bật ở khung <a href="accounting.php?nam=2026#giam-gtgt">Giảm 20% thuế GTGT</a> và đánh dấu nhóm hàng không được giảm như rượu bia, thuốc lá, sắt thép, sim thẻ.</li>
+    <li><b>Cách nộp TNCN</b>: doanh thu trên 1 tỷ/năm thì chọn theo % doanh thu hoặc theo thu nhập (doanh thu trừ chi phí). Trang này so sánh sẵn hai cách.</li>
+    <li><b>Sổ kế toán theo Thông tư 152/2025/TT-BTC</b> (<a href="so_ke_toan.php">Sổ kế toán</a>): đủ mẫu S1a, S2a, S2b, S2c, S2d, S2e, S3a theo tháng, quý, năm; sổ cần lập có nhãn "Cần lập". Bấm "In / lưu PDF" để in ký, hoặc xuất Excel.</li>
+    <li><b>Tờ khai điền sẵn</b> (<a href="to_khai_thue.php">Kê khai thuế</a>): tờ khai quý 01/CNKD, quyết toán, thông báo doanh thu năm, phụ lục giảm thuế, bảng kê thu mua. Phần mềm không gửi thay, bạn nhập vào ứng dụng của cơ quan thuế.</li>
+    <li>Muốn sổ chi phí đúng: phiếu nhập ghi đủ chiết khấu và chi phí nhập hàng, phiếu chi ở Sổ quỹ chọn loại chi phí và đánh dấu "được trừ" ở <a href="chi_phi.php">Chi phí kinh doanh</a>.</li>
     <li>Đây là số liệu <b>ước tính tham khảo</b>, luôn đối chiếu lại với cơ quan thuế/kế toán viên trước khi kê khai chính thức.</li>
   </ul>
 </div>
@@ -177,10 +181,11 @@ require_once __DIR__ . '/inc_header.php';
 <div class="card" id="nhan-su" style="margin-bottom:24px;">
   <h2 style="font-size:16px;font-weight:700;margin:0 0 10px;">12. Nhân sự (chấm công, lương)</h2>
   <ul style="line-height:1.9;">
-    <li><b>Thiết lập lương</b>: vào <b>Nhân viên và phân quyền</b> (Cấu hình) đặt Lương theo giờ và Tỷ lệ hoa hồng (% doanh số) cho từng nhân viên.</li>
+    <li><b>Thiết lập lương</b>: vào <b>Nhân sự → Nhân viên &amp; phân quyền</b> đặt Lương theo giờ và Tỷ lệ hoa hồng (% doanh số) cho từng nhân viên.</li>
     <li><b>Chấm công</b>: chọn nhân viên + ngày, nhập giờ vào/giờ ra — hỗ trợ ca làm qua đêm (giờ ra nhỏ hơn giờ vào). Mỗi nhân viên chỉ có 1 bản ghi/ngày, ghi lại lần sau sẽ cập nhật đè lên.</li>
     <li><b>Lịch làm việc</b>: xếp lịch ca làm cho từng nhân viên theo ngày (chỉ để theo dõi, không ảnh hưởng tính lương).</li>
-    <li><b>Bảng lương</b>: chọn tháng, hệ thống tự tính cho từng nhân viên: <b>Thực nhận = Tổng giờ công trong tháng × Lương/giờ + (Doanh số bán trong tháng − doanh thu đã trả hàng) × % hoa hồng</b>. Không có lương cứng cố định — ngày nào không chấm công thì ngày đó tính 0 giờ.</li>
+    <li><b>Hồ sơ nhân sự</b>: khai loại hợp đồng, lương đóng bảo hiểm, người phụ thuộc để bảng lương tự trừ bảo hiểm và thuế TNCN. Chưa khai thì chưa trừ.</li>
+    <li><b>Bảng lương</b>: chọn tháng, hệ thống tự tính cho từng nhân viên: <b>Tổng thu nhập = giờ công × lương/giờ + (doanh số bán trong tháng − hàng khách trả) × % hoa hồng</b>; <b>Thực lĩnh = tổng thu nhập − bảo hiểm − thuế TNCN</b>. Không có lương cứng, ngày nào không chấm công thì tính 0 giờ. Trả lương xong bấm nút ghi phiếu chi ngay dưới bảng để vào sổ quỹ và sổ chi phí.</li>
   </ul>
 </div>
 
@@ -192,7 +197,7 @@ require_once __DIR__ . '/inc_header.php';
     ngoài (hợp đồng, tài khoản dịch vụ), không phải cứ bật là chạy. Mỗi trang đều có ghi rõ lại.
   </p>
   <div style="overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Chức năng</th><th>Hiện dùng được gì</th><th>Cần thêm gì để tự động</th></tr></thead>
     <tbody>
       <tr>
@@ -202,8 +207,8 @@ require_once __DIR__ . '/inc_header.php';
       </tr>
       <tr>
         <td><b>Hóa đơn điện tử</b></td>
-        <td>Ước tính thuế hộ kinh doanh + các sổ theo thông tư (xuất được để nộp thuế)</td>
-        <td>Tài khoản nhà cung cấp hóa đơn điện tử được Tổng cục Thuế công nhận + lập trình kết nối</td>
+        <td>Ghi số hóa đơn đã phát hành vào Sổ hóa đơn, nhắc đơn chưa có hóa đơn; số hóa đơn hiện trong sổ doanh thu</td>
+        <td>Tài khoản nhà cung cấp hóa đơn điện tử được cơ quan thuế công nhận + lập trình kết nối</td>
       </tr>
       <tr>
         <td><b>Marketing (SMS/Email)</b></td>
@@ -218,7 +223,7 @@ require_once __DIR__ . '/inc_header.php';
       <tr>
         <td><b>Đặt hàng online</b></td>
         <td><b>Chạy thật ngay</b> — bật lên là có đường dẫn gửi khách</td>
-        <td>Chỉ thiếu thanh toán trước: khách đặt xong, cửa hàng gọi lại xác nhận và thu tiền khi giao</td>
+        <td>Muốn khách trả trước bằng mã QR: khai tài khoản ở Cấu hình → Thanh toán. Muốn tiền về tự ghi thu: kết nối SePay hoặc Casso ở Đối soát chuyển khoản</td>
       </tr>
     </tbody>
   </table>
@@ -232,7 +237,7 @@ require_once __DIR__ . '/inc_header.php';
   <h2 style="font-size:16px;font-weight:700;margin:0 0 10px;">14. Cấu hình &amp; tài khoản</h2>
   <ul style="line-height:1.9;">
     <li><b>Cấu hình</b>: tên cửa hàng, logo, màu thương hiệu, mẫu in hóa đơn, bật/tắt bán hàng online, cho phép tồn kho âm hay không.</li>
-    <li><b>Chi nhánh &amp; nhân viên</b>: thêm chi nhánh mới, tạo tài khoản nhân viên và phân quyền ADMIN/MANAGER/CASHIER theo từng chi nhánh.</li>
+    <li><b>Quản lý chi nhánh</b>, <b>Nhân viên và phân quyền</b> (trong trang Cấu hình): thêm chi nhánh mới, tạo tài khoản nhân viên và phân quyền Quản trị viên, Quản lý, Thu ngân theo từng chi nhánh.</li>
     <li><b>Xuất dữ liệu của tôi</b>: tự tải về toàn bộ dữ liệu cửa hàng bạn dưới dạng file <code>.sql.gz</code> để lưu trữ riêng.</li>
     <li><b>Yêu cầu gia hạn</b>: gửi yêu cầu gia hạn/nâng cấp gói khi sắp/đã hết hạn dùng thử.</li>
     <li><b>Khóa màn hình</b>: tạm khóa máy khi rời quầy mà không cần đăng xuất hẳn.</li>
@@ -247,8 +252,8 @@ require_once __DIR__ . '/inc_header.php';
       <p class="muted" style="margin:4px 0 0;">Đơn vẫn được lưu tạm trên máy đang bán, có banner báo "đang offline", tự động đồng bộ lên hệ thống khi có mạng trở lại — không cần làm gì thêm.</p>
     </div>
     <div>
-      <b>Nhân viên (CASHIER) có thấy được số liệu của chi nhánh khác không?</b>
-      <p class="muted" style="margin:4px 0 0;">Không — CASHIER chỉ thấy đúng dữ liệu của chi nhánh mình đang gán. ADMIN/MANAGER có thể chọn xem "Tất cả chi nhánh" hoặc từng chi nhánh riêng.</p>
+      <b>Thu ngân có thấy được số liệu của chi nhánh khác không?</b>
+      <p class="muted" style="margin:4px 0 0;">Không. Thu ngân chỉ thấy đúng dữ liệu của chi nhánh mình đang gán. Quản trị viên và Quản lý có thể chọn xem "Tất cả chi nhánh" hoặc từng chi nhánh riêng.</p>
     </div>
     <div>
       <b>Đổi giá vốn sản phẩm có ảnh hưởng đến báo cáo lãi của các đơn cũ không?</b>
@@ -260,7 +265,7 @@ require_once __DIR__ . '/inc_header.php';
     </div>
     <div>
       <b>Quên mật khẩu thì làm sao?</b>
-      <p class="muted" style="margin:4px 0 0;">Liên hệ chủ tài khoản ADMIN của cửa hàng để được cấp lại mật khẩu qua mục Chi nhánh &amp; nhân viên, hoặc gửi Yêu cầu gia hạn để KT-SOFT hỗ trợ.</p>
+      <p class="muted" style="margin:4px 0 0;">Bấm "Quên mật khẩu?" ở trang đăng nhập để nhận liên kết đặt lại qua email. Nhân viên cũng có thể nhờ Quản trị viên đặt lại ở trang Nhân viên và phân quyền.</p>
     </div>
   </div>
 </div>
@@ -268,11 +273,11 @@ require_once __DIR__ . '/inc_header.php';
 <div class="card" style="margin-bottom:16px;">
   <h2 style="font-size:16px;font-weight:700;margin:0 0 10px;">Tính năng mới: đặt hàng qua QR, đối soát chuyển khoản, dữ liệu mẫu</h2>
   <ul style="margin:0 0 0 18px;padding:0;font-size:14px;line-height:1.7;">
-    <li><b>Khách quét QR chọn hàng:</b> Cấu hình → Đặt hàng Online → in poster QR (chung hoặc riêng từng bàn/quầy). Khách quét, chọn hàng, đặt; đơn về <i>Đặt hàng (chờ xử lý)</i>. Khách có thể theo dõi đơn bằng mã đơn + số điện thoại.</li>
+    <li><b>Khách quét QR chọn hàng:</b> Cấu hình → Đặt hàng Online → in poster QR (chung hoặc riêng từng bàn/quầy). Khách quét, chọn hàng, đặt; đơn về mục <a href="orders.php?status=DRAFT">Đặt hàng (chờ xử lý)</a> của trang Đơn hàng. Khách có thể theo dõi đơn bằng mã đơn + số điện thoại.</li>
     <li><b>Thanh toán QR ngân hàng:</b> khai báo tài khoản ở Cấu hình → Thanh toán. Sau khi đặt, khách thấy mã QR đúng số tiền, nội dung là mã đơn.</li>
-    <li><b>Tự đối soát chuyển khoản:</b> Tài chính → Đối soát chuyển khoản. Kết nối dịch vụ thông báo biến động số dư (SePay/Casso) bằng địa chỉ và khóa trên trang; tiền về là đơn tự được ghi thu. Giao dịch chưa khớp thì gán tay vào đơn.</li>
+    <li><b>Tự đối soát chuyển khoản:</b> Tài chính &amp; Báo cáo → Kiểm soát số liệu → <a href="bank_reconcile.php">Đối soát chuyển khoản</a>. Kết nối dịch vụ thông báo biến động số dư (SePay/Casso) bằng địa chỉ và khóa trên trang; tiền về là đơn tự được ghi thu. Giao dịch chưa khớp thì gán tay vào đơn.</li>
     <li><b>QR tại quầy POS:</b> bấm "QR thanh toán" khi khách chuyển khoản; màn hình tự báo "đã nhận tiền" nếu đã kết nối đối soát tự động. Có thể hiện QR cho khách trên "Màn hình khách".</li>
-    <li><b>Nhắc khách chưa trả:</b> Bán hàng → Đơn online chờ thanh toán (quá 1 giờ): gọi, nhắn SMS soạn sẵn hoặc Zalo.</li>
+    <li><b>Nhắc khách chưa trả:</b> Bán hàng → Đơn hàng → <a href="don_cho_thanh_toan.php">Đơn online chờ thanh toán</a> (quá 1 giờ): gọi, nhắn SMS soạn sẵn hoặc Zalo.</li>
     <li><b>Chia nhiều hình thức thanh toán</b> trong một đơn ngay ở POS (tiền mặt + chuyển khoản…).</li>
     <li><b>Dữ liệu mẫu:</b> Cấu hình → Dữ liệu mẫu để xem thử 1 tuần bán hàng; xong thì xóa sạch để bắt đầu dùng chính thức (xóa luôn cả dữ liệu bạn nhập thêm).</li>
     <li><b>Sơ đồ chức năng</b> (menu Chức năng) cho thấy toàn bộ luồng làm việc theo 4 bước và chỉ những chức năng bạn được dùng.</li>

@@ -621,8 +621,8 @@ function traLoiCauHoi(PDO $pdo, int $tenantId, int $branchId, string $question):
             $c0 = [date('Y-m-d 00:00:00', $mon - 7 * 86400), date('Y-m-d H:i:s', time() - 7 * 86400)];
             [$ten1, $ten0] = ['tuần này (đến nay)', 'cùng kỳ tuần trước'];
         }
-        $r1 = doanhThuLai($pdo, $tenantId, $branchId, $c1[0], $c1[1]);
-        $r0 = doanhThuLai($pdo, $tenantId, $branchId, $c0[0], $c0[1]);
+        $r1 = laiGopTrongKy($pdo, $tenantId, $branchId, $c1[0], $c1[1]);
+        $r0 = laiGopTrongKy($pdo, $tenantId, $branchId, $c0[0], $c0[1]);
         $pc = static fn(float $x, float $y): string => $y > 0 ? (($x >= $y ? '+' : '') . round(($x / $y - 1) * 100) . '%') : '—';
         return $res('so_sanh', [
             "Doanh thu $ten1: " . money($r1['doanh_thu']) . " ($ten0: " . money($r0['doanh_thu']) . ', ' . $pc($r1['doanh_thu'], $r0['doanh_thu']) . ').',
@@ -632,16 +632,14 @@ function traLoiCauHoi(PDO $pdo, int $tenantId, int $branchId, string $question):
     }
     // Theo chi nhanh
     if (preg_match('/chi nhanh nao|theo chi nhanh|tung chi nhanh|cac chi nhanh|so sanh chi nhanh/', $a)) {
-        $bq = [$tenantId, $from, $to];
-        $bwq = phamViChiNhanh($branchId, $bq, 'o.branch_id');
-        $stmt = $pdo->prepare(
-            "SELECT b.name, COUNT(*) AS so_don, COALESCE(SUM(o.sub_total - o.discount), 0) AS dt
-             FROM orders o JOIN branches b ON b.id = o.branch_id
-             WHERE b.tenant_id = ? AND o.status NOT IN ('CANCELLED','DRAFT') AND o.created_at BETWEEN ? AND ?$bwq
-             GROUP BY b.id, b.name ORDER BY dt DESC"
-        );
-        $stmt->execute($bq);
-        $rows = $stmt->fetchAll();
+        $rows = [];
+        $stmt = $pdo->prepare('SELECT id, name FROM branches WHERE tenant_id = ?' . ($branchId > 0 ? ' AND id = ?' : ''));
+        $stmt->execute($branchId > 0 ? [$tenantId, $branchId] : [$tenantId]);
+        foreach ($stmt->fetchAll() as $b) {
+            $s = doanhThuThuan($pdo, $tenantId, (int) $b['id'], $from, $to);
+            if ($s['so_don'] || $s['tra'] > 0) $rows[] = ['name' => $b['name'], 'so_don' => $s['so_don'], 'dt' => $s['doanh_thu']];
+        }
+        usort($rows, static fn($x, $y) => $y['dt'] <=> $x['dt']);
         if (!$rows) {
             return $res('chi_nhanh', ["Chưa có doanh thu $label."]);
         }
@@ -656,12 +654,15 @@ function traLoiCauHoi(PDO $pdo, int $tenantId, int $branchId, string $question):
         $sq = [$tenantId, $from, $to];
         $swq = phamViChiNhanh($branchId, $sq, 'o.branch_id');
         $stmt = $pdo->prepare(
-            "SELECT u.name, COUNT(*) AS so_don, COALESCE(SUM(o.sub_total - o.discount), 0) AS dt
-             FROM orders o JOIN branches b ON b.id = o.branch_id JOIN users u ON u.id = o.sold_by_id
-             WHERE b.tenant_id = ? AND o.status NOT IN ('CANCELLED','DRAFT') AND o.created_at BETWEEN ? AND ?$swq
-             GROUP BY u.id, u.name ORDER BY dt DESC LIMIT 5"
+            "SELECT u.name, SUM(t.so) AS so_don, SUM(t.tien) AS dt FROM (
+                SELECT o.sold_by_id, COUNT(*) AS so, SUM(o.total_amount) AS tien FROM orders o JOIN branches b ON b.id = o.branch_id
+                 WHERE b.tenant_id = ? AND o.status NOT IN ('CANCELLED','DRAFT') AND o.created_at BETWEEN ? AND ?$swq GROUP BY o.sold_by_id
+                UNION ALL
+                SELECT o.sold_by_id, 0, -SUM(r.refund_amount) FROM order_returns r JOIN orders o ON o.id = r.order_id JOIN branches b ON b.id = o.branch_id
+                 WHERE b.tenant_id = ? AND r.created_at BETWEEN ? AND ?$swq GROUP BY o.sold_by_id
+             ) t JOIN users u ON u.id = t.sold_by_id GROUP BY t.sold_by_id, u.name HAVING so_don > 0 ORDER BY dt DESC LIMIT 5"
         );
-        $stmt->execute($sq);
+        $stmt->execute([...$sq, ...$sq]);
         $rows = $stmt->fetchAll();
         if (!$rows) {
             return $res('nhan_vien', ["Chưa có đơn bán $label."]);
@@ -692,7 +693,7 @@ function traLoiCauHoi(PDO $pdo, int $tenantId, int $branchId, string $question):
         $tt = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
         $lines = ['Khung giờ đông khách nhất (trung bình 8 tuần):'];
         foreach (array_slice($c['top'], 0, 4) as $t) {
-            $lines[] = '• ' . $tt[$t['thu']] . ' ' . $t['gio'] . 'h — khoảng ' . number_format($t['don'], 1) . ' đơn, cần ~' . ($c['nv'][$t['thu']][$t['gio']] ?? 1) . ' nhân viên';
+            $lines[] = '• ' . $tt[$t['thu']] . ' ' . $t['gio'] . 'h — khoảng ' . soVn($t['don'], 1) . ' đơn, cần ~' . ($c['nv'][$t['thu']][$t['gio']] ?? 1) . ' nhân viên';
         }
         return $res('gio_cao_diem', $lines, [['Biểu đồ giờ cao điểm', 'phan_tich.php#gio-cao-diem']]);
     }
@@ -738,7 +739,7 @@ function traLoiCauHoi(PDO $pdo, int $tenantId, int $branchId, string $question):
         }
         $lines = ['Phân tích ABC 90 ngày: nhóm A ' . $ab['dem']['A'] . ' mặt hàng (tạo ~80% lãi), B ' . $ab['dem']['B'] . ', C ' . $ab['dem']['C'] . '.', 'Nhóm A nên luôn đủ hàng:'];
         foreach (array_slice(array_filter($ab['rows'], static fn($r) => $r['nhom'] === 'A'), 0, 5) as $r) {
-            $lines[] = '• ' . $r['name'] . ' — lãi ' . money($r['lai']) . ' (' . number_format($r['ty_le'], 1) . '%)';
+            $lines[] = '• ' . $r['name'] . ' — lãi ' . money($r['lai']) . ' (' . soVn($r['ty_le'], 1) . '%)';
         }
         return $res('abc', $lines, [['Phân tích ABC', 'phan_tich.php#abc']]);
     }
@@ -830,12 +831,10 @@ function traLoiCauHoi(PDO $pdo, int $tenantId, int $branchId, string $question):
     // Ban chay / lai nhat
     if (preg_match('/ban chay|nhieu nhat|lai nhat|loi nhuan nhat|top/', $a) && preg_match('/mat hang|san pham|hang|mon|nao/', $a)) {
         $byProfit = (bool) preg_match('/lai|loi nhuan/', $a);
-        $sql = "SELECT p.name, SUM(oi.quantity) AS sl, SUM(oi.line_total) AS dt, SUM(oi.line_total - oi.quantity * COALESCE(oi.cost_price, 0)) AS lai
-                FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN branches b ON b.id = o.branch_id JOIN products p ON p.id = oi.product_id
-                WHERE b.tenant_id = ? AND o.status NOT IN ('CANCELLED','DRAFT') AND o.created_at BETWEEN ? AND ?$bw
-                GROUP BY p.id, p.name ORDER BY " . ($byProfit ? 'lai' : 'sl') . ' DESC LIMIT 5';
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute($bp);
+        [$dk, $ts] = phamViDonHang($tenantId, $branchId);
+        $stmt = $pdo->prepare('SELECT p.name, SUM(h.sl) AS sl, SUM(h.tien) AS dt, SUM(h.tien - h.von) AS lai FROM ' . sqlHangBanThuan($dk) . ' h JOIN products p ON p.id = h.product_id
+                GROUP BY h.product_id, p.name HAVING sl > 0 ORDER BY ' . ($byProfit ? 'lai' : 'sl') . ' DESC LIMIT 5');
+        $stmt->execute([$from, $to, ...$ts, $from, $to, ...$ts]);
         $rows = $stmt->fetchAll();
         if (!$rows) {
             return $res('ban_chay', ["Chưa có dữ liệu bán hàng $label."]);
@@ -887,20 +886,9 @@ function traLoiCauHoi(PDO $pdo, int $tenantId, int $branchId, string $question):
     }
     // Lai gop
     if (preg_match('/lai|loi nhuan/', $a)) {
-        $stmt = $pdo->prepare(
-            "SELECT COALESCE(SUM(oi.line_total - oi.quantity * COALESCE(oi.cost_price, 0)), 0) AS lai_hang,
-                    COALESCE(SUM(oi.line_total), 0) AS dt_hang
-             FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN branches b ON b.id = o.branch_id
-             WHERE b.tenant_id = ? AND o.status NOT IN ('CANCELLED','DRAFT') AND o.created_at BETWEEN ? AND ?$bw"
-        );
-        $stmt->execute($bp);
-        $r = $stmt->fetch();
-        $stmt = $pdo->prepare("SELECT COALESCE(SUM(o.discount), 0) $salesBase");
-        $stmt->execute($bp);
-        $giam = (float) $stmt->fetchColumn();
-        $lai = (float) $r['lai_hang'] - $giam;
-        return $res('lai_gop', ["Lãi gộp ước tính $label: " . money($lai) . ' (doanh thu hàng ' . money($r['dt_hang']) . ', đã trừ chiết khấu đơn ' . money($giam) . ' và giá vốn).',
-            'Đây là ước tính từ giá vốn lúc bán, chưa tính chi phí vận hành.'], [['Báo cáo chi tiết', 'reports.php']]);
+        $r = laiGopTrongKy($pdo, $tenantId, $branchId, $from, $to);
+        return $res('lai_gop', ["Lãi gộp ước tính $label: " . money($r['lai']) . ' = doanh thu ' . money($r['doanh_thu']) . ' − giá vốn ' . money($r['gia_von']) . ($r['vat_tu'] > 0 ? ' − vật tư, quà kèm đơn ' . money($r['vat_tu']) : '') . '.',
+            'Đây là ước tính từ giá vốn lúc bán, chưa trừ chi phí vận hành như lương, mặt bằng, điện nước.'], [['Báo cáo chi tiết', 'reports.php']]);
     }
     // So don
     if (preg_match('/bao nhieu don|so don|may don/', $a)) {
@@ -910,11 +898,9 @@ function traLoiCauHoi(PDO $pdo, int $tenantId, int $branchId, string $question):
     }
     // Doanh thu
     if (preg_match('/doanh thu|doanh so|ban duoc|ban bao nhieu|thu duoc|tien ban|ban hang/', $a)) {
-        $stmt = $pdo->prepare("SELECT COUNT(*) AS so_don, COALESCE(SUM(o.sub_total - o.discount), 0) AS dt $salesBase");
-        $stmt->execute($bp);
-        $r = $stmt->fetch();
-        $tb = (int) $r['so_don'] > 0 ? money((float) $r['dt'] / (int) $r['so_don']) : '—';
-        return $res('doanh_thu', ["Doanh thu $label: " . money($r['dt']) . ' từ ' . (int) $r['so_don'] . ' đơn (trung bình ' . $tb . '/đơn).'], [['Báo cáo', 'reports.php']]);
+        $r = doanhThuThuan($pdo, $tenantId, $branchId, $from, $to);
+        $tb = $r['so_don'] > 0 ? money(($r['doanh_thu'] + $r['tra']) / $r['so_don']) : '—';
+        return $res('doanh_thu', ["Doanh thu $label: " . money($r['doanh_thu']) . ' từ ' . $r['so_don'] . ' đơn (trung bình ' . $tb . '/đơn)' . ($r['tra'] > 0 ? ', đã trừ hàng khách trả lại ' . money($r['tra']) : '') . '.'], [['Báo cáo', 'reports.php']]);
     }
 
     // Khong khop y nao: thu tra cuu theo TEN mat hang / khach hang trong cau hoi ("sua tuoi", "Nguyen Van A", "0912...")
@@ -982,7 +968,8 @@ function traLoiCauHoi(PDO $pdo, int $tenantId, int $branchId, string $question):
         $stmt = $pdo->prepare(
             "SELECT c.id, c.name, c.phone, c.debt, c.loyalty_points,
                     (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id AND o.status NOT IN ('CANCELLED','DRAFT')) AS so_don,
-                    (SELECT COALESCE(SUM(o.total_amount), 0) FROM orders o WHERE o.customer_id = c.id AND o.status NOT IN ('CANCELLED','DRAFT')) AS tong_mua,
+                    (SELECT COALESCE(SUM(o.total_amount), 0) FROM orders o WHERE o.customer_id = c.id AND o.status NOT IN ('CANCELLED','DRAFT'))
+                    - (SELECT COALESCE(SUM(r.refund_amount), 0) FROM order_returns r JOIN orders o ON o.id = r.order_id WHERE o.customer_id = c.id) AS tong_mua,
                     (SELECT MAX(o.created_at) FROM orders o WHERE o.customer_id = c.id AND o.status NOT IN ('CANCELLED','DRAFT')) AS lan_cuoi
              FROM customers c WHERE " . implode(' AND ', $cw) . ' ORDER BY c.name LIMIT 3'
         );
@@ -1014,50 +1001,17 @@ function traLoiCauHoi(PDO $pdo, int $tenantId, int $branchId, string $question):
 // Dot 2: phan tich ABC, du bao dong tien 14 ngay, khach sap bo, combo goi y, ban tin sang
 // ======================================================================================================
 
-/** Doanh thu / lai gop uoc tinh / so don trong khoang thoi gian ($branchId = 0: ca cua hang). */
-function doanhThuLai(PDO $pdo, int $tenantId, int $branchId, string $from, string $to): array
-{
-    $p = [$tenantId, $from, $to];
-    $bw = phamViChiNhanh($branchId, $p, 'o.branch_id');
-    $stmt = $pdo->prepare(
-        "SELECT COUNT(*) AS so_don, COALESCE(SUM(o.sub_total - o.discount), 0) AS dt
-         FROM orders o JOIN branches b ON b.id = o.branch_id
-         WHERE b.tenant_id = ? AND o.status NOT IN ('CANCELLED','DRAFT') AND o.created_at BETWEEN ? AND ?$bw"
-    );
-    $stmt->execute($p);
-    $r = $stmt->fetch();
-    $stmt = $pdo->prepare(
-        "SELECT COALESCE(SUM(oi.line_total - oi.quantity * COALESCE(oi.cost_price, 0)), 0)
-         FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN branches b ON b.id = o.branch_id
-         WHERE b.tenant_id = ? AND o.status NOT IN ('CANCELLED','DRAFT') AND o.created_at BETWEEN ? AND ?$bw"
-    );
-    $stmt->execute($p);
-    $laiHang = (float) $stmt->fetchColumn();
-    $stmt = $pdo->prepare(
-        "SELECT COALESCE(SUM(o.discount), 0) FROM orders o JOIN branches b ON b.id = o.branch_id
-         WHERE b.tenant_id = ? AND o.status NOT IN ('CANCELLED','DRAFT') AND o.created_at BETWEEN ? AND ?$bw"
-    );
-    $stmt->execute($p);
-    $giam = (float) $stmt->fetchColumn();
-    return ['so_don' => (int) $r['so_don'], 'doanh_thu' => (float) $r['dt'], 'lai' => $laiHang - $giam];
-}
-
 /**
  * Phan tich ABC theo LAI GOP trong $days ngay: nhom A = nhom hang nho tao ~80% lai, B = ~15% tiep theo, C = phan con lai
  * (ke ca hang con ton nhung khong ban duoc cai nao). Tra ['rows' => [...], 'tong_lai' => x, 'dem' => [A=>n,B=>n,C=>n]].
  */
 function phanTichABC(PDO $pdo, int $tenantId, int $branchId, int $days = 90): array
 {
-    $p = [$tenantId, $days];
-    $bw = phamViChiNhanh($branchId, $p, 'o.branch_id');
-    $stmt = $pdo->prepare(
-        "SELECT p.id, p.name, p.sku, SUM(oi.quantity) AS sl,
-                SUM(oi.line_total - oi.quantity * COALESCE(oi.cost_price, 0)) AS lai
-         FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN branches b ON b.id = o.branch_id JOIN products p ON p.id = oi.product_id
-         WHERE b.tenant_id = ? AND o.status NOT IN ('CANCELLED','DRAFT') AND o.created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)$bw
-         GROUP BY p.id, p.name, p.sku ORDER BY lai DESC"
-    );
-    $stmt->execute($p);
+    [$dk, $ts] = phamViDonHang($tenantId, $branchId);
+    $ky = [date('Y-m-d H:i:s', time() - $days * 86400), date('Y-m-d H:i:s'), ...$ts];
+    $stmt = $pdo->prepare('SELECT p.id, p.name, p.sku, SUM(h.sl) AS sl, SUM(h.tien - h.von) AS lai FROM ' . sqlHangBanThuan($dk) . ' h JOIN products p ON p.id = h.product_id
+         GROUP BY h.product_id, p.id, p.name, p.sku HAVING sl > 0 ORDER BY lai DESC');
+    $stmt->execute([...$ky, ...$ky]);
     $rows = $stmt->fetchAll();
     $tong = 0.0;
     foreach ($rows as $r) {
@@ -1112,7 +1066,7 @@ function duBaoDongTien(PDO $pdo, int $tenantId, int $branchId, int $days = 14): 
     $p = [$tenantId];
     $bw = phamViChiNhanh($branchId, $p, 'ce.branch_id');
     $stmt = $pdo->prepare(
-        "SELECT COALESCE(SUM(CASE WHEN ce.auto_generated = 0 AND ce.category IS NULL THEN ce.amount ELSE 0 END), 0) / 30 AS co_dinh,
+        "SELECT COALESCE(SUM(CASE WHEN " . dieuKienChiKinhDoanh() . " THEN ce.amount ELSE 0 END), 0) / 30 AS co_dinh,
                 COALESCE(SUM(CASE WHEN ce.receipt_id IS NOT NULL THEN ce.amount ELSE 0 END), 0) / 30 AS nhap_hang
          FROM cashbook_entries ce JOIN branches b ON b.id = ce.branch_id
          WHERE b.tenant_id = ? AND ce.type = 'PAYMENT' AND ce.created_at >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)$bw"
@@ -1222,8 +1176,8 @@ function banTinSang(PDO $pdo, int $tenantId, int $branchId): array
     $yd = strtotime('yesterday');
     $ld = strtotime('-8 days');   // cung thu cua hom qua, tuan truoc
     $fmt = static fn(int $t, string $e): string => date('Y-m-d', $t) . $e;
-    $homQua = doanhThuLai($pdo, $tenantId, $branchId, $fmt($yd, ' 00:00:00'), $fmt($yd, ' 23:59:59'));
-    $tuanTruoc = doanhThuLai($pdo, $tenantId, $branchId, $fmt($ld, ' 00:00:00'), $fmt($ld, ' 23:59:59'));
+    $homQua = laiGopTrongKy($pdo, $tenantId, $branchId, $fmt($yd, ' 00:00:00'), $fmt($yd, ' 23:59:59'));
+    $tuanTruoc = doanhThuThuan($pdo, $tenantId, $branchId, $fmt($ld, ' 00:00:00'), $fmt($ld, ' 23:59:59'));
 
     $viec = [];
     $bid = $branchId ?: (int) $pdo->query('SELECT id FROM branches WHERE tenant_id = ' . (int) $tenantId . ' ORDER BY id LIMIT 1')->fetchColumn();
@@ -1268,14 +1222,14 @@ function diemSucKhoe(PDO $pdo, int $tenantId, int $branchId): array
     $now = date('Y-m-d H:i:s');
     $d30 = date('Y-m-d H:i:s', strtotime('-30 days'));
     $d60 = date('Y-m-d H:i:s', strtotime('-60 days'));
-    $cur = doanhThuLai($pdo, $tenantId, $branchId, $d30, $now);
-    $prev = doanhThuLai($pdo, $tenantId, $branchId, $d60, $d30);
+    $cur = laiGopTrongKy($pdo, $tenantId, $branchId, $d30, $now);
+    $prev = doanhThuThuan($pdo, $tenantId, $branchId, $d60, $d30);
     $dt = $cur['doanh_thu'];
 
     // 1. Bien lai gop
     $margin = $dt > 0 ? $cur['lai'] / $dt : null;
     $s1 = $margin === null ? 12.5 : $clamp($margin / 0.25, 0, 1) * 25;
-    $c1 = $margin === null ? 'Chưa có doanh thu 30 ngày' : 'Biên lãi gộp ' . number_format($margin * 100, 1) . '% (mục tiêu ≥25%)';
+    $c1 = $margin === null ? 'Chưa có doanh thu 30 ngày' : 'Biên lãi gộp ' . soVn($margin * 100, 1) . '% (mục tiêu ≥25%)';
     $t1 = ($margin !== null && $margin < 0.15) ? 'Biên lãi thấp: rà lại giá bán và giá vốn, giảm chiết khấu.' : '';
 
     // 2. Tang truong doanh thu
@@ -1616,16 +1570,23 @@ function duBaoThang(PDO $pdo, int $tenantId, int $branchId): array
     $firstThis = strtotime('first day of this month midnight');
     $today = strtotime('today');
     $daysInMonth = (int) date('t');
-    $done = (int) round(($today - $firstThis) / 86400);          // so ngay da tron ven (khong tinh hom nay)
-    $mtd = doanhThuLai($pdo, $tenantId, $branchId, date('Y-m-d H:i:s', $firstThis), date('Y-m-d H:i:s'));
-    $thangTruoc = doanhThuLai($pdo, $tenantId, $branchId, date('Y-m-d 00:00:00', strtotime('first day of last month')), date('Y-m-d 23:59:59', strtotime('last day of last month')));
+    // Cua hang moi ban giua thang: chi chia cho so ngay tu don dau tien, neu khong du bao se thap hon ca so da ban.
+    [$dkCn, $tsCn] = phamViDonHang($tenantId, $branchId);
+    $st = $pdo->prepare("SELECT MIN(o.created_at) FROM orders o WHERE 1 = 1$dkCn");
+    $st->execute($tsCn);
+    $donDau = $st->fetchColumn();
+    $batDau = $donDau && strtotime((string) $donDau) > $firstThis ? strtotime(date('Y-m-d', strtotime((string) $donDau))) : $firstThis;
+    $done = max(0, (int) round(($today - $batDau) / 86400));     // so ngay da tron ven (khong tinh hom nay)
+    $conLai = $daysInMonth - (int) round(($today - $firstThis) / 86400);   // so ngay con lai, ke ca hom nay
+    $mtd = ($done >= 1 ? 'doanhThuThuan' : 'laiGopTrongKy')($pdo, $tenantId, $branchId, date('Y-m-d H:i:s', $firstThis), date('Y-m-d H:i:s'));
+    $thangTruoc = doanhThuThuan($pdo, $tenantId, $branchId, date('Y-m-d 00:00:00', strtotime('first day of last month')), date('Y-m-d 23:59:59', strtotime('last day of last month')));
     if ($done >= 1) {
-        $stmt = doanhThuLai($pdo, $tenantId, $branchId, date('Y-m-d H:i:s', $firstThis), date('Y-m-d 23:59:59', $today - 86400));
-        $duBao = $stmt['doanh_thu'] / $done * $daysInMonth;
-        $duBaoLai = $stmt['lai'] / $done * $daysInMonth;
+        $stmt = laiGopTrongKy($pdo, $tenantId, $branchId, date('Y-m-d H:i:s', $firstThis), date('Y-m-d 23:59:59', $today - 86400));
+        $duBao = max($mtd['doanh_thu'], $stmt['doanh_thu'] + $stmt['doanh_thu'] / $done * $conLai);
+        $duBaoLai = $stmt['lai'] + $stmt['lai'] / $done * $conLai;
     } else {
-        $duBao = $mtd['doanh_thu'] * $daysInMonth;
-        $duBaoLai = $mtd['lai'] * $daysInMonth;
+        $duBao = $mtd['doanh_thu'] * $conLai;
+        $duBaoLai = $mtd['lai'] * $conLai;
     }
     return [
         'mtd' => $mtd['doanh_thu'], 'du_bao' => $duBao, 'du_bao_lai' => $duBaoLai, 'thang_truoc' => $thangTruoc['doanh_thu'],
@@ -1712,12 +1673,12 @@ function nhipBanHomNay(PDO $pdo, int $tenantId, int $branchId): ?array
         return null;
     }
     $clock = date('H:i:s');
-    $today = doanhThuLai($pdo, $tenantId, $branchId, date('Y-m-d 00:00:00'), date('Y-m-d H:i:s'));
+    $today = doanhThuThuan($pdo, $tenantId, $branchId, date('Y-m-d 00:00:00'), date('Y-m-d H:i:s'));
     $tong = 0.0;
     $tuan = 0;
     for ($w = 1; $w <= 4; $w++) {
         $d = date('Y-m-d', strtotime("-$w week"));
-        $r = doanhThuLai($pdo, $tenantId, $branchId, "$d 00:00:00", "$d $clock");
+        $r = doanhThuThuan($pdo, $tenantId, $branchId, "$d 00:00:00", "$d $clock");
         if ($r['so_don'] > 0) {
             $tong += $r['doanh_thu'];
             $tuan++;

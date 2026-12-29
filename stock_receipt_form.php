@@ -34,7 +34,7 @@ if ($po) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     checkCsrf();
-    $branchId = $po ? (int) $po['branch_id'] : (int) ($currentUser['branch_id'] ?? 0);
+    $branchId = $po ? (int) $po['branch_id'] : chiNhanhGhiPhieu($currentUser);
     $supplierId = (int) ($_POST['supplier_id'] ?? 0) ?: null;
     if ($supplierId && !in_array($supplierId, array_map('intval', array_column($suppliers, 'id')), true)) {
         $supplierId = null;
@@ -45,6 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $discountAmount = postFloat('discount_amount');
     $extraCost = postFloat('extra_cost');
     $paidAmount = postFloat('paid_amount');
+    $paidMethod = hinhThucTraDaChon('paid_method');
     $dueDate = post('due_date') ?: null;
     if ($dueDate !== null && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dueDate)) {
         $dueDate = null;
@@ -57,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $costPrices = $_POST['cost_price'] ?? [];
 
     if (!$branchId) {
-        $error = 'Tài khoản chưa được gán chi nhánh';
+        $error = LOI_CHUA_CO_CHI_NHANH;
     } else {
         // Chi chap nhan san pham/bien the thuc su thuoc tenant hien tai - tranh nhap kho
         // gia mao cho product_id cua tenant khac qua request thu cong.
@@ -117,8 +118,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $itemStmt = $pdo->prepare(
                     'INSERT INTO stock_receipt_items (receipt_id, product_id, variant_id, quantity, cost_price) VALUES (?,?,?,?,?)'
                 );
+                $giaNhapKho = donGiaNhapKho(array_map(static fn($l) => [$l[2], $l[3]], $lines), $discountAmount, $extraCost);
                 $lineNo = 0;
-                foreach ($lines as [$pid, $vid, $qty, $cost, $lot, $exp]) {
+                foreach ($lines as $stt => [$pid, $vid, $qty, $cost, $lot, $exp]) {
                     $lineNo++;
                     $itemStmt->execute([$receiptId, $pid, $vid, $qty, $cost]);
                     if ($lot !== '' || $exp !== '') {
@@ -142,8 +144,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             ->execute([$branchId, $pid, $vid, $qty]);
                     }
 
-                    // Cập nhật giá vốn (gần nhất hoặc bình quân gia quyền theo cấu hình kho)
-                    capNhatGiaVonKhiNhap($pdo, (int) $pid, $vid ? (int) $vid : null, (float) $qty, (float) $cost);
+                    // Cập nhật giá vốn (gần nhất hoặc bình quân gia quyền theo cấu hình kho), đã trừ chiết khấu và cộng chi phí nhập hàng
+                    capNhatGiaVonKhiNhap($pdo, (int) $pid, $vid ? (int) $vid : null, (float) $qty, $giaNhapKho[$stt]);
                 }
 
                 if ($supplierId) {
@@ -151,7 +153,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 if ($paidAmount > 0) {
-                    recordCashbookEntry($branchId, 'PAYMENT', $paidAmount, "Chi tiền nhập hàng $code", 'CASH', $currentUser['id'], null, $receiptId);
+                    recordCashbookEntry($branchId, 'PAYMENT', $paidAmount, "Chi tiền nhập hàng $code", $paidMethod, $currentUser['id'], null, $receiptId);
                 }
 
                 if ($po) {
@@ -188,6 +190,7 @@ require_once __DIR__ . '/inc_header.php';
   <?php if ($po): ?><input type="hidden" name="po_id" value="<?= (int) $po['id'] ?>"><?php endif; ?>
 
   <div class="card" style="max-width:640px;margin-bottom:16px;">
+    <?= oChiNhanhGhiPhieu($currentUser, 'Nhập vào chi nhánh', $po ? (int) $po['branch_id'] : 0) ?>
     <div class="field">
       <label>Nhà cung cấp</label>
       <div style="display:flex;gap:8px;">
@@ -203,7 +206,7 @@ require_once __DIR__ . '/inc_header.php';
         <div id="sup-error" class="alert alert-error" style="display:none;margin-bottom:8px;"></div>
         <div class="grid-2">
           <div class="field"><label>Tên nhà cung cấp *</label><input type="text" id="sup-name" class="input"></div>
-          <div class="field"><label>Mã số thuế *</label><input type="text" id="sup-tax" class="input" maxlength="14" placeholder="10 hoặc 13 số"></div>
+          <div class="field"><label>Mã số thuế *</label><input type="text" id="sup-tax" class="input" maxlength="14" placeholder="10 số; cá nhân: 12 số căn cước"></div>
         </div>
         <div class="grid-2">
           <div class="field"><label>Địa chỉ *</label><input type="text" id="sup-addr" class="input"></div>
@@ -272,8 +275,8 @@ require_once __DIR__ . '/inc_header.php';
   </div>
 
   <div class="card" style="padding:0;overflow-x:auto;max-width:800px;margin-bottom:16px;">
-    <table>
-      <thead><tr><th>Sản phẩm (lô / hạn dùng nếu có)</th><th class="text-right">SL</th><th class="text-right">Giá vốn</th><th class="text-right">Thành tiền</th><th></th></tr></thead>
+    <table class="xep-dt" data-ten="0">
+      <thead><tr><th>Sản phẩm (lô / hạn dùng nếu có)</th><th class="text-right">SL</th><th class="text-right">Giá nhập</th><th class="text-right">Thành tiền</th><th></th></tr></thead>
       <tbody id="lines-body">
         <tr id="empty-row"><td colspan="5" class="text-center muted" style="padding:24px;">Chưa có sản phẩm nào</td></tr>
       </tbody>
@@ -282,8 +285,12 @@ require_once __DIR__ . '/inc_header.php';
 
   <div class="card" style="max-width:400px;margin-left:auto;margin-bottom:16px;">
     <div class="field"><label>Chiết khấu</label><input class="input" type="number" min="0" id="discount-input" name="discount_amount" value="0"></div>
-    <div class="field"><label>Chi phí nhập hàng (vận chuyển...)</label><input class="input" type="number" min="0" id="extra-cost-input" name="extra_cost" value="0"></div>
-    <div class="field"><label>Đã trả NCC ngay</label><input class="input" type="number" min="0" id="paid-input" name="paid_amount" value="0"></div>
+    <div class="field"><label>Chi phí nhập hàng (vận chuyển...)</label><input class="input" type="number" min="0" id="extra-cost-input" name="extra_cost" value="0">
+      <div class="muted" style="font-size:12px;margin-top:3px;">Chiết khấu và chi phí nhập hàng được chia vào giá vốn từng mặt hàng theo thành tiền. Giá nhập ghi cả thuế GTGT trên hóa đơn, vì hộ kinh doanh không được khấu trừ thuế đầu vào.</div></div>
+    <div style="display:flex;flex-wrap:wrap;gap:0 8px;margin-bottom:14px;">
+      <div class="field" style="flex:1 1 150px;margin:0;"><label for="paid-input">Đã trả NCC ngay</label><input class="input" type="number" min="0" id="paid-input" name="paid_amount" value="0"></div>
+      <?= oHinhThucTra('paid_method', 'paid-input') ?>
+    </div>
     <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px;"><span>Tạm tính</span><span id="sub-total">0</span></div>
     <div style="display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding-top:8px;">
       <span>Tổng tiền</span><b id="grand-total" style="font-size:18px;color:#2563eb;">0</b>

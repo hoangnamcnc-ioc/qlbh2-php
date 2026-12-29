@@ -188,7 +188,7 @@ require_once __DIR__ . '/inc_header.php';
     <div class="grid-2">
       <div class="field">
         <label>Chiết khấu riêng cho khách (%)</label>
-        <input class="input" type="number" min="0" max="100" step="0.1" name="discount_percent" value="<?= e((string) ($customer['discount_percent'] ?? '0')) ?>">
+        <input class="input" type="number" min="0" max="100" step="0.1" name="discount_percent" value="<?= fmtQty($customer['discount_percent'] ?? 0) ?>">
       </div>
       <div class="field">
         <label>Hình thức thanh toán mặc định</label>

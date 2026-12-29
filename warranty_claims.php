@@ -86,7 +86,7 @@ $counts = array_column($countStmt->fetchAll(), 'n', 'status');
 </form>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead>
       <tr>
         <th>Mã yêu cầu</th><th>Phiếu bảo hành</th><th>Sản phẩm</th><th>Khách hàng</th>

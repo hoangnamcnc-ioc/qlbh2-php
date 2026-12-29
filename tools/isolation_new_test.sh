@@ -41,6 +41,10 @@ echo "A ids: quote=$QA expense=$CA invoice=$IA leave=$LA user=$UA finished=$F"
 LEAK=0
 chk() { local out; out=$(curl -s -b $W/b "$A/$1"); if echo "$out" | grep -q "LEAKMARK"; then echo "  RO RI  $1"; LEAK=$((LEAK+1)); fi; }
 for p in "chi_phi.php?from=2000-01-01&to=2099-12-31" thue_khac.php "phan_bo.php?tab=asset" "phan_bo.php?tab=prepaid" "phan_bo.php?tab=deferred" quotes.php "quote_view.php?id=$QA" hoa_don.php "hoa_don.php?tab=purchase" "hoa_don.php?tab=missing" kiem_ke_quy.php nghi_phep.php "nhan_su.php" "nhan_su.php?id=$UA" "san_xuat.php?tab=history" "san_xuat.php?tab=recipe&pid=$F" "san_xuat.php?a=recipe&pid=$F" accounting.php payroll.php "nhom.php?g=Nh%C3%A2n%20s%E1%BB%B1"; do chk "$p"; done
+# So ke toan: moi mau so, ghi theo tung chung tu; A phai thay dau cua minh, B khong duoc thay (ke ca khi dua dia diem, mat hang cua A)
+BA=$(curl -s -b $W/a "$A/cashbook.php" | grep -o '<option value="[0-9]*"' | head -1 | grep -o '[0-9]*')
+curl -s -b $W/a "$A/so_ke_toan.php?so=S2c&ky=N&nam=$(date +%Y)&ghi=don" | grep -c LEAKMARK1 | sed 's/^/A thay chi phi cua minh tren so S2c (mong 1+): /'
+for so in S1a S2a S2b S2c S2d S2e S3a; do for k in "" "&ghi=don&cn=$BA" "&sp=$F" "&in=1"; do chk "so_ke_toan.php?so=$so&ky=N&nam=$(date +%Y)$k"; done; done
 # IDOR ghi: B co gang sua/xoa du lieu cua A
 echo -n "B tan cong: "
 post $W/b chi_phi.php -d "action=classify&id=$CA&expense_group=OTHER&deductible=0&has_document=0"

@@ -18,7 +18,7 @@ $sections = [
         ['categories.php', '🗂️', 'Danh mục sản phẩm', 'Quản lý danh mục cha/con'],
         ['brands.php', '🏷️', 'Nhãn hiệu', 'Quản lý nhãn hiệu sản phẩm'],
         ['price_adjustments.php', '💰', 'Điều chỉnh giá vốn', 'Lịch sử thay đổi giá vốn sản phẩm'],
-        ['accounting.php', '🧾', 'Kế toán và Thuế', 'Hướng dẫn hóa đơn điện tử / khai thuế'],
+        ['accounting.php', '🧾', 'Kế toán và Thuế', 'Cách nộp thuế, ngành nghề, lịch hạn, sổ sách'],
     ],
     'Thiết lập bán hàng' => [
         ['sales_settings.php', '⚙️', 'Cấu hình bán hàng', 'Thiết lập các cấu hình áp dụng khi bán hàng'],

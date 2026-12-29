@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/inc_auth.php';
 require_once __DIR__ . '/inc_functions.php';
-requireRole('ADMIN', 'MANAGER');
+$currentUser = requireRole('ADMIN', 'MANAGER');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     redirect('inventory.php');
@@ -34,39 +34,27 @@ if ($productId && $branchId) {
     $ownProduct->execute([$productId, $tenantId]);
     $ownVariantOk = true;
     if ($variantId) {
-        $ownVariant = $pdo->prepare('SELECT id FROM product_variants WHERE id = ? AND tenant_id = ?');
-        $ownVariant->execute([$variantId, $tenantId]);
+        $ownVariant = $pdo->prepare('SELECT id FROM product_variants WHERE id = ? AND product_id = ? AND tenant_id = ?');
+        $ownVariant->execute([$variantId, $productId, $tenantId]);
         $ownVariantOk = (bool) $ownVariant->fetch();
     }
     if (!$ownBranch->fetch() || !$ownProduct->fetch() || !$ownVariantOk) {
         redirect($redirectTo);
     }
 
-    if ($variantId) {
-        $stmt = $pdo->prepare('SELECT id FROM inventory WHERE branch_id = ? AND variant_id = ?');
-        $stmt->execute([$branchId, $variantId]);
-    } else {
-        $stmt = $pdo->prepare('SELECT id FROM inventory WHERE branch_id = ? AND product_id = ? AND variant_id IS NULL');
-        $stmt->execute([$branchId, $productId]);
+    $pdo->beginTransaction();
+    $stmt = $pdo->prepare('SELECT quantity FROM inventory WHERE branch_id = ? AND product_id = ? AND variant_id <=> ? FOR UPDATE');
+    $stmt->execute([$branchId, $productId, $variantId]);
+    $oldQty = $stmt->fetchColumn();
+    $stmt->closeCursor();
+    $phieu = datTonKho($pdo, $branchId, (int) $currentUser['id'], [[$productId, $variantId, $quantity]], 'Sửa số tồn trực tiếp');
+    // Form nao khong co o "Toi da", "Vi tri kho" (tung bien the) thi giu nguyen gia tri dang luu.
+    $pdo->prepare('UPDATE inventory SET min_stock = ?, max_stock = IF(?, ?, max_stock), storage_location = IF(?, ?, storage_location) WHERE branch_id = ? AND product_id = ? AND variant_id <=> ?')
+        ->execute([$minStock, (int) isset($_POST['max_stock']), $maxStock, (int) isset($_POST['storage_location']), $storageLocation, $branchId, $productId, $variantId]);
+    if ($oldQty === false || (float) $oldQty !== (float) $quantity) {
+        logActivity('INVENTORY_SET', "product_id=$productId variant_id=" . ($variantId ?? 0) . " branch_id=$branchId tồn " . fmtQty($oldQty ?: 0) . ' → ' . fmtQty($quantity) . ($phieu ? ", phieu=$phieu" : ''));
     }
-    $existing = $stmt->fetch();
-    $oldQty = null;
-    if ($existing) {
-        $oq = $pdo->prepare('SELECT quantity FROM inventory WHERE id = ?');
-        $oq->execute([$existing['id']]);
-        $oldQty = (float) $oq->fetchColumn();
-    }
-
-    if ($existing) {
-        $pdo->prepare('UPDATE inventory SET quantity = ?, min_stock = ?, max_stock = ?, storage_location = ? WHERE id = ?')
-            ->execute([$quantity, $minStock, $maxStock, $storageLocation, $existing['id']]);
-    } else {
-        $pdo->prepare('INSERT INTO inventory (branch_id, product_id, variant_id, quantity, min_stock, max_stock, storage_location) VALUES (?,?,?,?,?,?,?)')
-            ->execute([$branchId, $productId, $variantId, $quantity, $minStock, $maxStock, $storageLocation]);
-    }
-    if ($oldQty === null || (float) $oldQty !== (float) $quantity) {
-        logActivity('INVENTORY_SET', "product_id=$productId variant_id=" . ($variantId ?? 0) . " branch_id=$branchId ton " . ($oldQty ?? 0) . ' -> ' . $quantity);
-    }
+    $pdo->commit();
 }
 
 redirect($redirectTo);

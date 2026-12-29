@@ -83,7 +83,7 @@ require_once __DIR__ . '/inc_header.php';
   </div>
 
   <div class="card" style="padding:0;overflow-x:auto;max-width:900px;margin-bottom:16px;">
-    <table>
+    <table class="xep-dt">
       <thead>
         <tr>
           <th style="width:200px;">Tên khu vực</th>
@@ -111,9 +111,9 @@ function esc(t) { return String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;',
 function row(z) {
   const tr = document.createElement('tr');
   tr.innerHTML = `
-    <td><input class="input" name="zone_name[]" value="${esc(z.name || '')}" placeholder="vd: Nội thành"></td>
-    <td><input class="input" name="zone_keywords[]" value="${esc((z.keywords || []).join(', '))}" placeholder="vd: Quận 1, Quận 3, Bình Thạnh"></td>
-    <td><input class="input" type="number" min="0" name="zone_fee[]" value="${Number(z.fee) || 0}" style="text-align:right;"></td>
+    <td class="xep-day" data-nhan="Tên khu vực"><input class="input" name="zone_name[]" value="${esc(z.name || '')}" placeholder="vd: Nội thành"></td>
+    <td class="xep-day" data-nhan="Từ khóa trong địa chỉ (cách nhau bằng dấu phẩy)"><input class="input" name="zone_keywords[]" value="${esc((z.keywords || []).join(', '))}" placeholder="vd: Quận 1, Quận 3, Bình Thạnh"></td>
+    <td data-nhan="Phí giao"><input class="input" type="number" min="0" name="zone_fee[]" value="${Number(z.fee) || 0}" style="text-align:right;"></td>
     <td class="text-right"><a href="#" class="remove" style="color:#ef4444;font-size:12px;">Xóa</a></td>`;
   tr.querySelector('.remove').addEventListener('click', (e) => { e.preventDefault(); tr.remove(); ensureRow(); });
   body.appendChild(tr);

@@ -62,5 +62,5 @@ $_SESSION['order_copy'] = [
     ], $items),
 ];
 
-logActivity('ORDER_COPY', "tu don {$order['code']}");
+logActivity('ORDER_COPY', "từ đơn {$order['code']}");
 redirect('order_form.php');

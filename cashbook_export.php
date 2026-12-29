@@ -7,6 +7,7 @@ requireRole('ADMIN', 'MANAGER');
 $pdo = db();
 $paymentLabels = ['CASH' => 'Tiền mặt', 'BANK_TRANSFER' => 'Chuyển khoản', 'CARD' => 'Quẹt thẻ', 'QR_CODE' => 'Quét mã QR'];
 $typeLabels = ['RECEIPT' => 'Phiếu thu', 'PAYMENT' => 'Phiếu chi'];
+$loaiRieng = ['OWNER_DRAW' => ' (chủ rút)', 'OWNER_DEPOSIT' => ' (chủ góp vốn)', 'TRANSFER' => ' (chuyển quỹ)'];
 
 $from = $_GET['from'] ?? date('Y-m-d', strtotime('-30 days'));
 $to = $_GET['to'] ?? date('Y-m-d');
@@ -50,7 +51,7 @@ $entries = $stmt->fetchAll();
 $rows = [['ma_phieu', 'loai', 'nguon', 'chung_tu_lien_quan', 'ly_do', 'hinh_thuc_tt', 'chi_nhanh', 'nguoi_tao', 'ngay', 'so_tien']];
 foreach ($entries as $en) {
     $rows[] = [
-        $en['code'], $typeLabels[$en['type']] ?? $en['type'],
+        $en['code'], ($typeLabels[$en['type']] ?? $en['type']) . ($loaiRieng[$en['category'] ?? ''] ?? ''),
         $en['auto_generated'] ? 'Tự động' : 'Thủ công', $en['order_code'] ?: ($en['receipt_code'] ?: ''),
         $en['reason'], $paymentLabels[$en['payment_method']] ?? $en['payment_method'], $en['branch_name'], $en['created_by_name'],
         $en['created_at'], $en['amount'],

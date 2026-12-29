@@ -20,14 +20,24 @@ $product = $pdo->prepare('SELECT id FROM products WHERE id = ? AND tenant_id = ?
 $product->execute([$productId, $tenantId]);
 if (!$product->fetch()) redirect('products.php');
 
+$baoLoi = static function (string $loi) use ($productId, $sku, $barcode, $name, $costPrice, $sellPrice, $initialQty): never {
+    $_SESSION['bien_the_nhap_do'] = ['id' => $productId, 'sku' => $sku, 'barcode' => $barcode, 'name' => $name, 'cost_price' => $costPrice, 'sell_price' => $sellPrice, 'initial_qty' => $initialQty];
+    redirect('product_form.php?id=' . $productId . '&variant_error=' . urlencode($loi) . '#bien-the');
+};
 if ($sku === '' || $name === '') {
-    redirect('product_form.php?id=' . $productId . '&variant_error=' . urlencode('Vui lòng nhập SKU và tên biến thể'));
+    $baoLoi('Vui lòng nhập SKU và tên biến thể');
 }
 
-$check = $pdo->prepare('SELECT id FROM product_variants WHERE sku = ? AND tenant_id = ?');
+$check = $pdo->prepare('SELECT is_active FROM product_variants WHERE sku = ? AND tenant_id = ?');
 $check->execute([$sku, $tenantId]);
-if ($check->fetch()) {
-    redirect('product_form.php?id=' . $productId . '&variant_error=' . urlencode('Mã SKU biến thể đã tồn tại'));
+$trung = $check->fetchColumn();
+if ($trung !== false) {
+    $baoLoi((int) $trung ? 'Mã SKU biến thể đã tồn tại' : 'Mã SKU này thuộc một biến thể đã ẩn. Bấm "Bán lại" ở biến thể đó, hoặc dùng mã khác.');
+}
+$check = $pdo->prepare('SELECT name FROM products WHERE sku = ? AND tenant_id = ?');
+$check->execute([$sku, $tenantId]);
+if (($trung = $check->fetchColumn()) !== false) {
+    $baoLoi('Mã SKU này đang dùng cho sản phẩm "' . $trung . '", hãy đặt mã khác cho biến thể.');
 }
 
 $pdo->prepare(
@@ -35,14 +45,7 @@ $pdo->prepare(
 )->execute([$productId, $sku, $barcode, $name, $costPrice, $sellPrice, $tenantId]);
 $variantId = (int) $pdo->lastInsertId();
 
-$targetBranchId = $currentUser['branch_id'];
-if (!$targetBranchId) {
-    $branchStmt = $pdo->prepare('SELECT id FROM branches WHERE tenant_id = ? ORDER BY id LIMIT 1');
-    $branchStmt->execute([$tenantId]);
-    $branch = $branchStmt->fetch();
-    $targetBranchId = $branch['id'] ?? null;
-}
-if ($targetBranchId) {
+if ($targetBranchId = chiNhanhTonDau($currentUser)) {
     $pdo->prepare('INSERT INTO inventory (branch_id, product_id, variant_id, quantity) VALUES (?,?,?,?)')
         ->execute([$targetBranchId, $productId, $variantId, $initialQty]);
 }

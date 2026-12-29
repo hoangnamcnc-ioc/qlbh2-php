@@ -122,7 +122,7 @@ require_once __DIR__ . '/inc_header.php';
         <select class="input" name="branch_id" id="branch-select" required>
           <option value="">— Chọn chi nhánh —</option>
           <?php foreach ($branches as $b): ?>
-            <option value="<?= (int) $b['id'] ?>" <?= (int) ($currentUser['branch_id'] ?? 0) === (int) $b['id'] ? 'selected' : '' ?>><?= e($b['name']) ?></option>
+            <option value="<?= (int) $b['id'] ?>" <?= effectiveBranchId($currentUser) === (int) $b['id'] ? 'selected' : '' ?>><?= e($b['name']) ?></option>
           <?php endforeach; ?>
         </select>
       <?php endif; ?>
@@ -160,7 +160,7 @@ require_once __DIR__ . '/inc_header.php';
   </div>
 
   <div class="card" style="padding:0;overflow-x:auto;max-width:800px;margin-bottom:16px;">
-    <table>
+    <table class="xep-dt" data-ten="0">
       <thead><tr><th>Sản phẩm</th><th class="text-right">Tồn hệ thống</th><th class="text-right">SL thực tế</th><th class="text-right">Chênh lệch</th><th></th></tr></thead>
       <tbody id="lines-body">
         <tr id="empty-row"><td colspan="5" class="text-center muted" style="padding:24px;">Chưa có sản phẩm nào</td></tr>

@@ -43,7 +43,7 @@ unset($_SESSION['order_copy']);
 </p>
 
 <?php if (!$branchId): ?>
-  <div class="alert alert-error">Tài khoản của bạn chưa được gán chi nhánh nên chưa tạo đơn được. Liên hệ quản trị viên.</div>
+  <div class="alert alert-error"><?= hasRole('ADMIN', 'MANAGER') ? 'Hãy chọn chi nhánh ở trang <a href="pos.php">Bán hàng</a> trước khi tạo đơn.' : 'Tài khoản của bạn chưa được gán chi nhánh nên chưa tạo đơn được. Nhờ quản trị viên gán ở mục Nhân viên.' ?></div>
 <?php else: ?>
 
 <div id="form-message"></div>

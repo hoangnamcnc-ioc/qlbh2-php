@@ -68,7 +68,7 @@ require_once __DIR__ . '/inc_header.php';
   <div class="card" style="flex:1;min-width:300px;">
     <?php foreach ($suc['muc'] as [$ten, $d, $max, $ct, $tip]): $pc = (int) round($d / $max * 100); ?>
       <div style="margin-bottom:8px;">
-        <div style="display:flex;justify-content:space-between;font-size:13px;"><b><?= e($ten) ?></b><span><?= number_format($d, 1) ?>/<?= (int) $max ?></span></div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;"><b><?= e($ten) ?></b><span><?= soVn($d, 1) ?>/<?= (int) $max ?></span></div>
         <div style="height:6px;background:#e2e8f0;border-radius:3px;"><div style="height:6px;border-radius:3px;width:<?= $pc ?>%;background:<?= $pc >= 70 ? '#059669' : ($pc >= 40 ? '#d97706' : '#dc2626') ?>;"></div></div>
         <div class="muted" style="font-size:12px;"><?= e($ct) ?><?= $tip !== '' ? ' — <span style="color:#d97706;">' . e($tip) . '</span>' : '' ?></div>
       </div>
@@ -92,7 +92,7 @@ require_once __DIR__ . '/inc_header.php';
   <div class="card" style="min-width:170px;"><div class="muted" style="font-size:12px;">Phải trả NCC trong 14 ngày</div><div style="font-size:18px;font-weight:700;color:#dc2626;"><?= money($tien['ncc_tong']) ?></div></div>
 </div>
 <div class="card" style="padding:0;overflow-x:auto;margin-bottom:8px;">
-  <table>
+  <table class="bang-gon">
     <thead><tr><th>Ngày</th><th class="text-right">Thu dự kiến</th><th class="text-right">Chi dự kiến</th><th class="text-right">Trả NCC</th><th class="text-right">Quỹ cuối ngày</th><th style="width:30%;"></th></tr></thead>
     <tbody>
       <?php foreach ($tien['ngay'] as $d): $am = $d['so_du'] < 0; ?>
@@ -127,7 +127,7 @@ require_once __DIR__ . '/inc_header.php';
     <div class="card" style="min-width:200px;border-left:4px solid #64748b;"><b>Nhóm C: <?= (int) $abc['dem']['C'] ?> mặt hàng</b><div class="muted" style="font-size:12px;">~5% lãi còn lại hoặc lỗ. <b>Hạn chế nhập</b>, cân nhắc ngừng bán.</div></div>
   </div>
   <div class="card" style="padding:0;overflow-x:auto;margin-bottom:8px;">
-    <table>
+    <table class="bang-gon">
       <thead><tr><th>Nhóm</th><th>Mặt hàng</th><th class="text-right">Đã bán</th><th class="text-right">Lãi gộp</th><th class="text-right">% tổng lãi</th></tr></thead>
       <tbody>
         <?php foreach (array_slice($abc['rows'], 0, 60) as $r): $mau = ['A' => '#059669', 'B' => '#d97706', 'C' => '#64748b'][$r['nhom']]; ?>
@@ -136,20 +136,20 @@ require_once __DIR__ . '/inc_header.php';
             <td><?= e($r['name']) ?> <span class="muted" style="font-family:monospace;font-size:12px;">(<?= e($r['sku']) ?>)</span></td>
             <td class="text-right"><?= fmtQty($r['sl']) ?></td>
             <td class="text-right" style="<?= (float) $r['lai'] < 0 ? 'color:#dc2626;' : '' ?>"><?= money($r['lai']) ?></td>
-            <td class="text-right muted"><?= number_format($r['ty_le'], 1) ?>%</td>
+            <td class="text-right muted"><?= soVn($r['ty_le'], 1) ?>%</td>
           </tr>
         <?php endforeach; ?>
       </tbody>
     </table>
   </div>
-  <p class="muted" style="font-size:12px;margin:0 0 28px;">Lãi gộp = doanh thu hàng − giá vốn lúc bán. Hàng còn tồn mà không bán được cái nào xem ở <a href="ton_cham.php">Hàng tồn lâu</a>.</p>
+  <p class="muted" style="font-size:12px;margin:0 0 28px;">Lãi gộp = tiền hàng − giá vốn lúc bán, đã bớt hàng khách trả lại. Hàng còn tồn mà không bán được cái nào xem ở <a href="ton_cham.php">Hàng tồn lâu</a>.</p>
 <?php endif; ?>
 
 <!-- ============ Khach sap bo ============ -->
 <h2 id="khach-bo" style="font-size:18px;margin:0 0 8px;">👋 Khách quen sắp "bỏ" mình</h2>
 <p class="muted" style="margin:0 0 8px;font-size:13px;max-width:780px;">Khách đã mua từ 3 đơn, nhưng vắng lâu hơn gấp đôi khoảng cách mua bình thường của chính họ (và ít nhất 21 ngày). Nhắn tin / gọi hỏi thăm, tặng ưu đãi nhỏ để giữ chân.</p>
 <div class="card" style="padding:0;overflow-x:auto;margin-bottom:28px;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Khách</th><th>SĐT</th><th class="text-right">Số đơn</th><th class="text-right">Tổng mua</th><th>Mua thường cách</th><th>Vắng</th></tr></thead>
     <tbody>
       <?php if (!$bo): ?><tr><td colspan="6" class="text-center muted" style="padding:20px;">Chưa có khách quen nào có dấu hiệu bỏ đi (hoặc chưa đủ dữ liệu).</td></tr><?php endif; ?>
@@ -171,7 +171,7 @@ require_once __DIR__ . '/inc_header.php';
 <h2 id="combo" style="font-size:18px;margin:0 0 8px;">🧺 Combo gợi ý</h2>
 <p class="muted" style="margin:0 0 8px;font-size:13px;max-width:780px;">Các cặp hàng hay được mua chung (90 ngày, từ 3 đơn). Giá combo giảm nhẹ ~5%, không thấp hơn tổng giá vốn. Tạo combo ở <a href="products.php">Sản phẩm</a> (loại Combo).</p>
 <div class="card" style="padding:0;overflow-x:auto;margin-bottom:8px;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Cặp hàng</th><th class="text-right">Mua chung</th><th class="text-right">Giá lẻ</th><th class="text-right">Giá combo gợi ý</th><th class="text-right">Lãi/combo</th></tr></thead>
     <tbody>
       <?php if (!$combos): ?><tr><td colspan="5" class="text-center muted" style="padding:20px;">Chưa có cặp hàng nào được mua chung từ 3 đơn trong 90 ngày.</td></tr><?php endif; ?>
@@ -192,13 +192,13 @@ require_once __DIR__ . '/inc_header.php';
 <h2 id="doi-no" style="font-size:18px;margin:24px 0 8px;">📞 Nhắc nợ thông minh</h2>
 <p class="muted" style="margin:0 0 8px;font-size:13px;max-width:780px;">Xếp khách theo khả năng đòi được: khách còn mua gần đây và từng trả nợ thì <b>dễ đòi trước</b>; nợ lâu, nợ lớn hơn 3 tháng mua của họ thì khó đòi hơn. Tin nhắn soạn sẵn theo mức độ (nhẹ / nhắc lịch / quyết liệt) — bấm Sao chép rồi dán vào Zalo/SMS.</p>
 <div class="card" style="padding:0;overflow-x:auto;margin-bottom:28px;">
-  <table>
+  <table class="xep-dt">
     <thead><tr><th>Khách</th><th class="text-right">Nợ</th><th>Nợ được</th><th>Khả năng đòi</th><th>Tin nhắn gợi ý</th></tr></thead>
     <tbody>
       <?php if (!$noKhach): ?><tr><td colspan="5" class="text-center muted" style="padding:20px;">Không có khách nào đang nợ.</td></tr><?php endif; ?>
       <?php foreach (array_slice($noKhach, 0, 30) as $i => $k): $lab = ['De doi' => ['Dễ đòi', '#059669'], 'Trung binh' => ['Trung bình', '#d97706'], 'Kho doi' => ['Khó đòi', '#dc2626']][$k['muc']]; ?>
         <tr>
-          <td><a href="customer_view.php?id=<?= (int) $k['id'] ?>"><?= e($k['name']) ?></a><div class="muted" style="font-size:12px;"><?= $k['phone'] ? '<a href="tel:' . e($k['phone']) . '">' . e($k['phone']) . '</a>' : 'chưa có SĐT' ?></div></td>
+          <td class="xep-ten"><a href="customer_view.php?id=<?= (int) $k['id'] ?>"><?= e($k['name']) ?></a><div class="muted" style="font-size:12px;"><?= $k['phone'] ? '<a href="tel:' . e($k['phone']) . '">' . e($k['phone']) . '</a>' : 'chưa có SĐT' ?></div></td>
           <td class="text-right"><b><?= money($k['debt']) ?></b></td>
           <td><?= (int) $k['tuoi'] ?> ngày<div class="muted" style="font-size:12px;">đã trả <?= (int) $k['so_lan_tra'] ?> lần</div></td>
           <td><span style="font-weight:700;color:<?= $lab[1] ?>;"><?= $lab[0] ?></span> <span class="muted" style="font-size:12px;">(<?= (int) $k['diem'] ?>/100)</span></td>
@@ -228,7 +228,7 @@ require_once __DIR__ . '/inc_header.php';
         <?php foreach ([1, 2, 3, 4, 5, 6, 0] as $thu): ?>
           <tr><td><b><?= $tenThu[$thu] ?></b></td>
             <?php for ($g = $g0; $g <= $g1; $g++): $v = $cao['luoi'][$thu][$g] ?? 0; $a = $v > 0 ? 0.12 + 0.88 * $v / $maxDon : 0; ?>
-              <td class="text-center" style="background:rgba(37,99,235,<?= round($a, 2) ?>);color:<?= $a > 0.55 ? '#fff' : 'inherit' ?>;min-width:34px;" title="<?= $v > 0 ? number_format($v, 1) . ' đơn/giờ, cần ~' . ($cao['nv'][$thu][$g] ?? 1) . ' người' : 'không có đơn' ?>"><?= $v > 0 ? ($cao['nv'][$thu][$g] ?? 1) : '' ?></td>
+              <td class="text-center" style="background:rgba(37,99,235,<?= round($a, 2) ?>);color:<?= $a > 0.55 ? '#fff' : 'inherit' ?>;min-width:34px;" title="<?= $v > 0 ? soVn($v, 1) . ' đơn/giờ, cần ~' . ($cao['nv'][$thu][$g] ?? 1) . ' người' : 'không có đơn' ?>"><?= $v > 0 ? ($cao['nv'][$thu][$g] ?? 1) : '' ?></td>
             <?php endfor; ?>
           </tr>
         <?php endforeach; ?>
@@ -237,7 +237,7 @@ require_once __DIR__ . '/inc_header.php';
   </div>
   <p class="muted" style="font-size:12px;margin:0 0 6px;">Số trong ô = số nhân viên gợi ý (đơn TB mỗi giờ ÷ <?= (int) $nangSuat ?>, làm tròn lên); ô càng đậm càng đông. Rê chuột vào ô để xem số đơn.</p>
   <p style="font-size:13px;margin:0 0 28px;"><b>Cao điểm nhất:</b>
-    <?php foreach ($cao['top'] as $t): ?><span style="margin-right:12px;"><?= $tenThu[$t['thu']] ?> <?= (int) $t['gio'] ?>h (~<?= number_format($t['don'], 1) ?> đơn)</span><?php endforeach; ?></p>
+    <?php foreach ($cao['top'] as $t): ?><span style="margin-right:12px;"><?= $tenThu[$t['thu']] ?> <?= (int) $t['gio'] ?>h (~<?= soVn($t['don'], 1) ?> đơn)</span><?php endforeach; ?></p>
 <?php endif; ?>
 
 <!-- ============ Mo phong doi gia ============ -->

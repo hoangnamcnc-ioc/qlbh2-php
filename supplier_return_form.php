@@ -192,7 +192,7 @@ require_once __DIR__ . '/inc_header.php';
     <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
     <input type="hidden" name="receipt_id" value="<?= (int) $receipt['id'] ?>">
 
-    <table style="margin-bottom:16px;">
+    <table class="xep-dt" style="margin-bottom:16px;" data-ten="0">
       <thead>
         <tr><th>Sản phẩm</th><th class="text-right">Giá nhập</th><th class="text-right">SL đã nhập</th><th class="text-right">Còn có thể trả</th><th class="text-center">SL trả</th></tr>
       </thead>

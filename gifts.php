@@ -85,7 +85,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt">
     <thead><tr><th>Tên quà</th><th class="text-right">Điểm cần đổi</th><th class="text-right">Tồn kho</th><th class="text-right">Đã đổi</th><th class="text-center">Trạng thái</th><th></th></tr></thead>
     <tbody>
       <?php if (!$gifts): ?><tr><td colspan="6" class="text-center muted" style="padding:24px;">Chưa có quà tặng nào.</td></tr><?php endif; ?>
@@ -114,7 +114,7 @@ require_once __DIR__ . '/inc_header.php';
 
 <h2 style="font-size:18px;font-weight:600;margin:32px 0 12px;">Lịch sử đổi quà</h2>
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="2">
     <thead><tr><th>Thời gian</th><th>Khách hàng</th><th>Quà</th><th class="text-right">Điểm đã dùng</th><th>Chi nhánh</th><th>Người thực hiện</th></tr></thead>
     <tbody>
       <?php if (!$redemptions): ?>

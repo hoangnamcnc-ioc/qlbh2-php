@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
     if (in_array($action, ['SENT', 'ACCEPTED', 'REJECTED', 'DRAFT'], true)) {
         $pdo->prepare('UPDATE quotes SET status = ? WHERE id = ? AND tenant_id = ?')->execute([$action, $id, $tenantId]);
-        logActivity('QUOTE_STATUS', $qt['code'] . ' ' . $action);
+        logActivity('QUOTE_STATUS', $qt['code'] . ': ' . ['SENT' => 'đã gửi khách', 'ACCEPTED' => 'khách đồng ý', 'REJECTED' => 'khách từ chối', 'DRAFT' => 'về nháp'][$action]);
         redirect('quote_view.php?id=' . $id);
     } elseif ($action === 'convert') {
         // Nap san vao form tao don giao hang de xem lai ton kho, gia truoc khi tao (giong "Sao chep don")

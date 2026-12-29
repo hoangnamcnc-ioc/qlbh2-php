@@ -106,7 +106,7 @@ require_once __DIR__ . '/inc_header.php';
     <div class="field"><label>Ghi chú</label><input class="input" name="note" value="<?= e($order['note'] ?? '') ?>"></div>
     <div class="field">
       <label>Chiết khấu (tổng tiền hàng: <?= money($order['sub_total']) ?>)</label>
-      <input class="input" type="number" min="0" step="any" max="<?= (float) $order['sub_total'] ?>" name="discount" value="<?= e((string) $order['discount']) ?>">
+      <input class="input" type="number" min="0" step="any" max="<?= (float) $order['sub_total'] ?>" name="discount" value="<?= fmtQty($order['discount']) ?>">
     </div>
     <div class="field"><label>Tags (cách nhau bằng dấu phẩy)</label><input class="input" name="tags" value="<?= e($order['tags'] ?? '') ?>"></div>
     <div class="grid-2">

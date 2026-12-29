@@ -86,7 +86,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Tên chiến dịch</th><th>Kênh</th><th>Nhóm mục tiêu</th><th>Nội dung</th><th>Ngày tạo</th></tr></thead>
     <tbody>
       <?php if (!$campaigns): ?>

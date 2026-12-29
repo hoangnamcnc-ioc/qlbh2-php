@@ -49,12 +49,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $pdo->prepare('INSERT INTO leave_requests (tenant_id, user_id, leave_type, from_date, to_date, days, reason) VALUES (?,?,?,?,?,?,?)')
                     ->execute([$tenantId, $userId, $type, $from, $to, $days, mb_substr(post('reason'), 0, 255) ?: null]);
-                logActivity('LEAVE_REQUEST', "$type $from $to $days");
+                logActivity('LEAVE_REQUEST', "{$loaiNghi[$type]} tu=$from den=$to days=" . fmtQty($days));
                 redirect('nghi_phep.php?ok=Đã gửi đơn nghỉ phép, chờ quản lý duyệt.');
             }
         }
     } elseif ($action === 'cancel') {
-        $pdo->prepare("DELETE FROM leave_requests WHERE id = ? AND user_id = ? AND tenant_id = ? AND status = 'PENDING'")->execute([(int) ($_POST['id'] ?? 0), $userId, $tenantId]);
+        $st = $pdo->prepare("SELECT * FROM leave_requests WHERE id = ? AND user_id = ? AND tenant_id = ? AND status = 'PENDING'");
+        $st->execute([(int) ($_POST['id'] ?? 0), $userId, $tenantId]);
+        if ($r = $st->fetch()) {
+            $pdo->prepare("DELETE FROM leave_requests WHERE id = ? AND status = 'PENDING'")->execute([$r['id']]);
+            logActivity('LEAVE_CANCEL', "{$loaiNghi[$r['leave_type']]} tu={$r['from_date']} den={$r['to_date']}");
+        }
         redirect('nghi_phep.php?ok=Đã hủy đơn.');
     } elseif (($action === 'approve' || $action === 'reject') && $isMgr) {
         $id = (int) ($_POST['id'] ?? 0);
@@ -76,7 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$error) {
                 $pdo->prepare('UPDATE leave_requests SET status = ?, decided_by_id = ?, decided_at = NOW(), decision_note = ? WHERE id = ?')
                     ->execute([$action === 'approve' ? 'APPROVED' : 'REJECTED', $userId, $note, $id]);
-                logActivity('LEAVE_' . strtoupper($action), (string) $id);
+                logActivity('LEAVE_' . strtoupper($action), "user_id={$r['user_id']} {$loaiNghi[$r['leave_type']]} tu={$r['from_date']} den={$r['to_date']} days=" . fmtQty($r['days']));
                 redirect('nghi_phep.php?ok=Đã ' . ($action === 'approve' ? 'duyệt' : 'từ chối') . ' đơn.');
             }
         }

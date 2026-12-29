@@ -64,7 +64,7 @@ $duongDan = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' :
   <h2 style="font-size:15px;margin:0 0 8px;">Gửi link cài cho nhân viên</h2>
   <p class="muted" style="font-size:13px;margin:0 0 8px;">Gửi địa chỉ dưới đây qua Zalo hoặc tin nhắn; nhân viên mở trên thiết bị của mình, đăng nhập rồi làm theo hướng dẫn ở trên.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;">
-    <input class="input" id="pwa-link" readonly value="<?= e($duongDan) ?>cai_ung_dung.php" style="flex:1;min-width:220px;">
+    <input class="input" id="pwa-link" aria-label="Link cài ứng dụng" readonly value="<?= e($duongDan) ?>cai_ung_dung.php" style="flex:1;min-width:220px;">
     <button type="button" class="btn btn-secondary" id="pwa-copy">Sao chép link</button>
   </div>
 </div>

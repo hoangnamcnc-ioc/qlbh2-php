@@ -87,10 +87,10 @@ if (!$reset) {
       <form method="post">
         <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
         <input type="hidden" name="token" value="<?= e($token) ?>">
-        <label>Mật khẩu mới</label>
-        <input type="password" name="password" required minlength="6" placeholder="Tối thiểu 6 ký tự">
-        <label>Nhập lại mật khẩu mới</label>
-        <input type="password" name="password2" required minlength="6">
+        <label for="o-password">Mật khẩu mới</label>
+        <input id="o-password" type="password" name="password" required minlength="6" placeholder="Tối thiểu 6 ký tự">
+        <label for="o-password2">Nhập lại mật khẩu mới</label>
+        <input id="o-password2" type="password" name="password2" required minlength="6">
         <button type="submit">Đặt lại mật khẩu</button>
       </form>
     <?php endif; ?>

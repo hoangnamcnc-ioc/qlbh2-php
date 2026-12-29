@@ -37,18 +37,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $pdo->prepare('INSERT INTO other_tax_entries (tenant_id, entry_date, tax_type, description, tax_base, amount_payable, amount_paid, created_by_id) VALUES (?,?,?,?,?,?,?,?)')
                 ->execute([$tenantId, $date, $type, $desc, $base, $payable, $paid, $currentUser['id']]);
-            logActivity('OTHER_TAX_ADD', "$type $payable");
+            logActivity('OTHER_TAX_ADD', "{$loai[$type]}, $desc, phải nộp " . money($payable) . ', đã nộp ' . money($paid));
             redirect('thue_khac.php?ok=1');
         }
     } elseif ($action === 'delete') {
-        $st = $pdo->prepare('SELECT entry_date FROM other_tax_entries WHERE id = ? AND tenant_id = ?');
+        $st = $pdo->prepare('SELECT entry_date, description, amount_payable FROM other_tax_entries WHERE id = ? AND tenant_id = ?');
         $st->execute([(int) ($_POST['id'] ?? 0), $tenantId]);
-        $d = $st->fetchColumn();
+        $dong = $st->fetch();
+        $d = $dong['entry_date'] ?? null;
         if ($d && kyDaKhoa((string) $d)) {
             $error = 'Dòng này thuộc kỳ đã khóa sổ, không xóa được.';
         } elseif ($d) {
             $pdo->prepare('DELETE FROM other_tax_entries WHERE id = ? AND tenant_id = ?')->execute([(int) $_POST['id'], $tenantId]);
-            logActivity('OTHER_TAX_DELETE', (string) (int) $_POST['id']);
+            logActivity('OTHER_TAX_DELETE', "date=$d {$dong['description']}, phải nộp " . money((float) $dong['amount_payable']));
             redirect('thue_khac.php?ok=1');
         }
     }
@@ -71,7 +72,7 @@ if (isset($_GET['export'])) {
     }
     $x[] = ['', '', 'Cộng', '', (string) round($tongPhaiNop), (string) round($tongDaNop)];
     $x[] = ['', '', 'Còn phải nộp', '', (string) round($tongPhaiNop - $tongDaNop), ''];
-    logActivity('EXPORT_S3A', $nam);
+    logActivity('EXPORT_S3A', "nam=$nam");
     downloadXlsx($x, 'so_s3a_' . $nam . '.xlsx');
     exit;
 }
@@ -89,9 +90,10 @@ require_once __DIR__ . '/inc_header.php';
 <?php if ($error): ?><div class="alert alert-error"><?= e($error) ?></div><?php endif; ?>
 <?php if (!empty($_GET['ok'])): ?><div class="alert alert-success">Đã lưu.</div><?php endif; ?>
 
-<form method="get" class="card" style="display:flex;gap:10px;align-items:end;margin-bottom:16px;">
+<form method="get" class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:16px;">
   <div><label>Năm</label><input type="number" name="nam" value="<?= e($nam) ?>" class="input" style="width:110px;"></div>
   <button class="btn" type="submit">Xem</button>
+  <a class="btn btn-secondary" href="so_ke_toan.php?so=S3a&amp;ky=N&amp;nam=<?= e($nam) ?>">In sổ theo mẫu S3a</a>
   <a class="btn btn-secondary" href="thue_khac.php?nam=<?= e($nam) ?>&amp;export=1">Xuất Excel</a>
 </form>
 
@@ -110,7 +112,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 
 <div class="card" style="overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="1">
     <thead><tr><th>Ngày</th><th>Loại thuế</th><th>Diễn giải</th><th style="text-align:right;">Căn cứ</th><th style="text-align:right;">Phải nộp</th><th style="text-align:right;">Đã nộp</th><th></th></tr></thead>
     <tbody>
       <?php if (!$rows): ?><tr><td colspan="7" class="muted" style="text-align:center;padding:24px;">Năm <?= e($nam) ?> chưa có dòng nào.</td></tr><?php endif; ?>

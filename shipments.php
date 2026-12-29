@@ -111,7 +111,7 @@ $byStatus = array_column($byStatusStmt->fetchAll(), 'n', 'status');
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Đơn hàng</th><th>Người nhận</th><th>Mã vận đơn</th><th>Đơn vị</th><th>Trạng thái</th><th class="text-right">Phí ship</th><th>Người trả phí</th><th class="text-right">Thu hộ (COD)</th><th class="text-right">Thực nhận</th><th>Đối soát</th></tr></thead>
     <tbody>
       <?php if (!$shipments): ?>

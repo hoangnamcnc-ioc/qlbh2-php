@@ -56,7 +56,7 @@ try {
         $pdo->prepare('UPDATE gifts SET stock_qty = stock_qty - 1 WHERE id = ?')->execute([$giftId]);
     }
 
-    $branchId = (int) ($user['branch_id'] ?? 0) ?: null;
+    $branchId = effectiveBranchId($user) ?: null;
     $pdo->prepare('INSERT INTO gift_redemptions (gift_id, customer_id, branch_id, points_used, redeemed_by_id) VALUES (?,?,?,?,?)')
         ->execute([$giftId, $customerId, $branchId, $gift['points_required'], $user['id']]);
 

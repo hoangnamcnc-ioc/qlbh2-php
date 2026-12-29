@@ -47,7 +47,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="bang-gon">
     <thead><tr><th>Tên bảng giá</th><th class="text-right">Số nhóm KH dùng</th><th class="text-right">Số sản phẩm đã đặt giá</th></tr></thead>
     <tbody>
       <?php if (!$priceLists): ?>

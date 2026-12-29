@@ -26,7 +26,7 @@ $brStmt = $pdo->prepare('SELECT id, name FROM branches WHERE is_active = 1 AND t
 $brStmt->execute([$tenantId]);
 $chiNhanh = $brStmt->fetchAll();
 $them = !empty($_GET['them']) && $laAdmin;
-$nvMoi = ['name' => '', 'email' => '', 'role' => 'CASHIER', 'branch_id' => 0, 'hourly_wage' => 0];
+$nvMoi = ['name' => '', 'email' => '', 'role' => 'CASHIER', 'branch_id' => count($chiNhanh) === 1 ? (int) $chiNhanh[0]['id'] : 0, 'hourly_wage' => 0];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_employee' && $laAdmin) {
     checkCsrf();
@@ -63,15 +63,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_e
         $error = 'Hợp đồng có thời hạn cần ngày hết hạn.';
     } elseif ($insured && $insSalary <= 0) {
         $error = 'Đã chọn đóng bảo hiểm thì cần nhập lương đóng bảo hiểm.';
-    } elseif ($tax !== '' && !in_array(strlen($tax), [10, 13], true)) {
-        $error = 'Mã số thuế cá nhân gồm 10 số.';
+    } elseif ($tax !== '' && chuanHoaMaSoThue($tax) === null) {
+        $error = 'Mã số thuế cá nhân là số căn cước 12 số (hoặc mã cũ 10 số).';
     } else {
         $pdo->prepare('INSERT INTO users (name, email, password_hash, role, branch_id, tenant_id, hourly_wage, commission_percent) VALUES (?,?,?,?,?,?,?,0)')
             ->execute([$name, $email, password_hash($password, PASSWORD_DEFAULT), $role, $branchId, $tenantId, $wage]);
         $newId = (int) $pdo->lastInsertId();
         $pdo->prepare('INSERT INTO hr_profiles (tenant_id, user_id, contract_type, contract_number, contract_start, contract_end, insured, insured_salary, region, dependents, tax_code, annual_leave_days, note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
             ->execute([$tenantId, $newId, $type, mb_substr(post('contract_number'), 0, 50) ?: null, $start ?: null, $end ?: null, $insured, $insSalary, $region, $dep, $tax ?: null, $leave, mb_substr(post('note'), 0, 255) ?: null]);
-        logActivity('USER_CREATE', $email . ' (tu ho so nhan su)');
+        logActivity('USER_CREATE', $email . ' (từ hồ sơ nhân sự)');
         redirect('nhan_su.php?added=1');
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -97,8 +97,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_e
         $error = 'Hợp đồng có thời hạn cần ngày hết hạn.';
     } elseif ($insured && $insSalary <= 0) {
         $error = 'Đã chọn đóng bảo hiểm thì cần nhập lương đóng bảo hiểm.';
-    } elseif ($tax !== '' && !in_array(strlen($tax), [10, 13], true)) {
-        $error = 'Mã số thuế cá nhân gồm 10 số.';
+    } elseif ($tax !== '' && chuanHoaMaSoThue($tax) === null) {
+        $error = 'Mã số thuế cá nhân là số căn cước 12 số (hoặc mã cũ 10 số).';
     } else {
         $pdo->prepare(
             'INSERT INTO hr_profiles (tenant_id, user_id, contract_type, contract_number, contract_start, contract_end, insured, insured_salary, region, dependents, tax_code, annual_leave_days, note)
@@ -107,7 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_e
                insured=VALUES(insured), insured_salary=VALUES(insured_salary), region=VALUES(region), dependents=VALUES(dependents), tax_code=VALUES(tax_code),
                annual_leave_days=VALUES(annual_leave_days), note=VALUES(note)'
         )->execute([$tenantId, $uid, $type, mb_substr(post('contract_number'), 0, 50) ?: null, $start ?: null, $end ?: null, $insured, $insSalary, $region, $dep, $tax ?: null, $leave, mb_substr(post('note'), 0, 255) ?: null]);
-        logActivity('HR_PROFILE', "user=$uid type=$type");
+        logActivity('HR_PROFILE', "user_id=$uid {$loaiHD[$type]}");
         redirect('nhan_su.php?ok=1');
     }
 }
@@ -159,14 +159,14 @@ require_once __DIR__ . '/inc_header.php';
 <?php endif; ?>
 
 <div class="card" style="overflow-x:auto;margin-bottom:16px;">
-  <table>
+  <table class="xep-dt">
     <thead><tr><th>Nhân viên</th><th>Hợp đồng</th><th>Hết hạn</th><th>Bảo hiểm</th><th style="text-align:right;">Phụ thuộc</th><th style="text-align:right;">Phép còn lại</th><th></th></tr></thead>
     <tbody>
     <?php if (!$emp): ?><tr><td colspan="7" class="muted" style="text-align:center;padding:24px;">Chưa có nhân viên.</td></tr><?php endif; ?>
     <?php foreach ($emp as $e):
         $sd = $e['user_id'] ? soDuNghiPhep($pdo, (int) $e['id'], $nam, (float) $e['annual_leave_days']) : null; ?>
       <tr>
-        <td><?= e($e['name']) ?></td>
+        <td class="xep-ten"><?= e($e['name']) ?></td>
         <td><?= $e['user_id'] ? e($loaiHD[$e['contract_type']] ?? '') . ($e['contract_number'] ? ' · ' . e($e['contract_number']) : '') : '<span class="muted">Chưa khai</span>' ?></td>
         <td><?= $e['contract_end'] ? e(date('d/m/Y', strtotime($e['contract_end']))) : '—' ?></td>
         <td><?= $e['user_id'] && (int) $e['insured'] ? money($e['insured_salary']) : '<span class="muted">Không</span>' ?></td>
@@ -198,7 +198,7 @@ require_once __DIR__ . '/inc_header.php';
     <div><label>Lương đóng bảo hiểm</label><input class="input" type="number" min="0" step="1" name="insured_salary" value="0"></div>
     <div><label>Vùng (lương tối thiểu)</label><select name="region"><?php for ($r = 1; $r <= 4; $r++): ?><option value="<?= $r ?>">Vùng <?= $r ?></option><?php endfor; ?></select></div>
     <div><label>Số người phụ thuộc</label><input class="input" type="number" min="0" max="20" name="dependents" value="0"></div>
-    <div><label>Mã số thuế cá nhân</label><input class="input" name="tax_code"></div>
+    <div><label>Mã số thuế cá nhân</label><input class="input" name="tax_code" inputmode="numeric" maxlength="14" placeholder="Số căn cước 12 số"></div>
     <div><label>Ngày phép năm</label><input class="input" type="number" min="0" max="60" step="0.5" name="annual_leave_days" value="12"></div>
     <div style="grid-column:1/-1;"><label>Ghi chú</label><input class="input" name="note"></div>
     <div><button class="btn" type="submit">Thêm nhân viên</button> <a class="btn btn-secondary" href="nhan_su.php">Hủy</a></div>
@@ -220,8 +220,8 @@ require_once __DIR__ . '/inc_header.php';
     <div><label>Lương đóng bảo hiểm</label><input class="input" type="number" min="0" step="1" name="insured_salary" value="<?= e((string) (int) ($e['insured_salary'] ?? 0)) ?>"></div>
     <div><label>Vùng (lương tối thiểu)</label><select name="region"><?php for ($r = 1; $r <= 4; $r++): ?><option value="<?= $r ?>" <?= (int) ($e['region'] ?? 1) === $r ? 'selected' : '' ?>>Vùng <?= $r ?></option><?php endfor; ?></select></div>
     <div><label>Số người phụ thuộc</label><input class="input" type="number" min="0" max="20" name="dependents" value="<?= (int) ($e['dependents'] ?? 0) ?>"></div>
-    <div><label>Mã số thuế cá nhân</label><input class="input" name="tax_code" value="<?= e($e['tax_code'] ?? '') ?>"></div>
-    <div><label>Ngày phép năm</label><input class="input" type="number" min="0" max="60" step="0.5" name="annual_leave_days" value="<?= e((string) ($e['annual_leave_days'] ?? 12)) ?>"></div>
+    <div><label>Mã số thuế cá nhân</label><input class="input" name="tax_code" inputmode="numeric" maxlength="14" placeholder="Số căn cước 12 số" value="<?= e($e['tax_code'] ?? '') ?>"></div>
+    <div><label>Ngày phép năm</label><input class="input" type="number" min="0" max="60" step="0.5" name="annual_leave_days" value="<?= fmtQty($e['annual_leave_days'] ?? 12) ?>"></div>
     <div style="grid-column:1/-1;"><label>Ghi chú</label><input class="input" name="note" value="<?= e($e['note'] ?? '') ?>"></div>
     <div><button class="btn" type="submit">Lưu hồ sơ</button> <a class="btn btn-secondary" href="nhan_su.php">Đóng</a></div>
   </form>

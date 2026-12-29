@@ -14,6 +14,8 @@ $error = null;
 $tab = in_array($_GET['tab'] ?? '', ['purchase', 'missing'], true) ? $_GET['tab'] : 'sale';
 $nam = preg_match('/^\d{4}$/', $_GET['nam'] ?? '') ? $_GET['nam'] : date('Y');
 
+$tenLoai = ['SALE' => 'bán ra', 'PURCHASE' => 'mua vào'];
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     checkCsrf();
     $action = (string) ($_POST['action'] ?? '');
@@ -24,6 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $date = (string) ($_POST['issue_date'] ?? '');
         $partner = mb_substr(post('partner_name'), 0, 255);
         $mst = preg_replace('/[^0-9\-]/', '', (string) ($_POST['partner_tax_code'] ?? ''));
+        $mst = chuanHoaMaSoThue($mst) ?? $mst;
         $before = max(0.0, postFloat('amount_before_tax'));
         $rate = (float) ($_POST['vat_rate'] ?? 0);
         $rate = in_array($rate, [0.0, 5.0, 8.0, 10.0], true) ? $rate : 0.0;
@@ -43,8 +46,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Ngày hóa đơn không hợp lệ.';
         } elseif ($partner === '') {
             $error = $dir === 'SALE' ? 'Nhập tên người mua.' : 'Nhập tên người bán.';
-        } elseif ($dir === 'PURCHASE' && !in_array(strlen(str_replace('-', '', $mst)), [10, 13], true)) {
-            $error = 'Hóa đơn mua vào cần mã số thuế người bán (10 hoặc 13 số).';
+        } elseif ($dir === 'PURCHASE' && chuanHoaMaSoThue($mst) === null) {
+            $error = 'Hóa đơn mua vào cần mã số thuế người bán. ' . LOI_MA_SO_THUE . '.';
         } elseif ($before <= 0) {
             $error = 'Nhập tiền hàng trước thuế.';
         } elseif ((int) $dup->fetchColumn() > 0) {
@@ -54,23 +57,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $pdo->prepare('INSERT INTO invoice_register (tenant_id, direction, symbol, number, issue_date, partner_name, partner_tax_code, amount_before_tax, vat_rate, vat_amount, total, order_id, note, created_by_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
                 ->execute([$tenantId, $dir, $symbol, $number, $date, $partner, $mst ?: null, $before, $rate, $vat, $before + $vat, $orderId, mb_substr(post('note'), 0, 255) ?: null, $currentUser['id']]);
-            logActivity('INVOICE_ADD', "$dir $symbol-$number");
+            logActivity('INVOICE_ADD', $tenLoai[$dir] . " $symbol-$number, $partner, " . money($before + $vat));
             redirect('hoa_don.php?tab=' . strtolower($dir) . '&nam=' . substr($date, 0, 4) . '&ok=1');
         }
         $tab = $dir === 'PURCHASE' ? 'purchase' : 'sale';
     } elseif ($action === 'void' || $action === 'delete') {
         $id = (int) ($_POST['id'] ?? 0);
-        $st = $pdo->prepare('SELECT issue_date FROM invoice_register WHERE id = ? AND tenant_id = ?');
+        $st = $pdo->prepare('SELECT issue_date, direction, symbol, number, partner_name, total FROM invoice_register WHERE id = ? AND tenant_id = ?');
         $st->execute([$id, $tenantId]);
-        $d = $st->fetchColumn();
+        $hd = $st->fetch();
+        $d = $hd['issue_date'] ?? null;
+        $tenHd = $hd ? $tenLoai[$hd['direction']] . " {$hd['symbol']}-{$hd['number']}, {$hd['partner_name']}, " . money((float) $hd['total']) : '';
         if ($d && kyDaKhoa((string) $d)) {
             $error = 'Hóa đơn thuộc kỳ đã khóa sổ.';
         } elseif ($d && $action === 'void') {
             $pdo->prepare("UPDATE invoice_register SET status = 'VOID' WHERE id = ? AND tenant_id = ?")->execute([$id, $tenantId]);
-            logActivity('INVOICE_VOID', (string) $id);
+            logActivity('INVOICE_VOID', $tenHd);
             redirect('hoa_don.php?tab=' . $tab . '&nam=' . $nam . '&ok=1');
         } elseif ($d) {
             $pdo->prepare('DELETE FROM invoice_register WHERE id = ? AND tenant_id = ?')->execute([$id, $tenantId]);
+            logActivity('INVOICE_DELETE', $tenHd);
             redirect('hoa_don.php?tab=' . $tab . '&nam=' . $nam . '&ok=1');
         }
     }
@@ -111,7 +117,7 @@ if (isset($_GET['export']) && $tab !== 'missing') {
         $x[] = [date('d/m/Y', strtotime($r['issue_date'])), $r['symbol'], $r['number'], $r['partner_name'], $r['partner_tax_code'] ?? '', (string) round((float) $r['amount_before_tax']), (string) round((float) $r['vat_amount']), (string) round((float) $r['total']), $r['status'] === 'VOID' ? 'Đã hủy' : 'Hợp lệ'];
     }
     $x[] = ['', '', '', '', 'Cộng (không tính hóa đơn hủy)', (string) round($sum['before']), (string) round($sum['vat']), (string) round($sum['total']), ''];
-    logActivity('EXPORT_INVOICES', "$dirSel $nam");
+    logActivity('EXPORT_INVOICES', "{$tenLoai[$dirSel]}, nam=$nam");
     downloadXlsx($x, 'so_hoa_don_' . strtolower($dirSel) . '_' . $nam . '.xlsx');
     exit;
 }
@@ -170,7 +176,7 @@ $tabs = ['sale' => 'Hóa đơn bán ra', 'purchase' => 'Hóa đơn mua vào', 'm
     <b>Năm <?= e($nam) ?>: <?= money($sum['before']) ?> tiền hàng · <?= money($sum['vat']) ?> thuế · <?= money($sum['total']) ?> tổng</b>
     <a class="btn btn-secondary" href="hoa_don.php?tab=<?= e($tab) ?>&amp;nam=<?= e($nam) ?>&amp;export=1">Xuất Excel</a>
   </div>
-  <table>
+  <table class="xep-dt" data-ten="1">
     <thead><tr><th>Ngày</th><th>Ký hiệu / số</th><th><?= $tab === 'sale' ? 'Người mua' : 'Người bán' ?></th><th style="text-align:right;">Tiền hàng</th><th style="text-align:right;">Thuế</th><th style="text-align:right;">Tổng</th><th></th></tr></thead>
     <tbody>
     <?php if (!$rows): ?><tr><td colspan="7" class="muted" style="text-align:center;padding:24px;">Năm <?= e($nam) ?> chưa có hóa đơn nào.</td></tr><?php endif; ?>

@@ -18,14 +18,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $reason = post('reason');
     $paymentMethod = in_array($_POST['payment_method'] ?? '', ['CASH', 'BANK_TRANSFER', 'CARD', 'QR_CODE'], true)
         ? $_POST['payment_method'] : 'CASH';
-    $branchId = effectiveBranchId($currentUser);
+    $branchId = chiNhanhGhiPhieu($currentUser);
+    // Chuyen tien giua quy tien mat va tai khoan: ghi 1 phieu chi + 1 phieu thu cung luc, khong phai doanh thu hay chi phi
+    $chuyen = ['TO_BANK' => ['CASH', 'BANK_TRANSFER', 'Nộp tiền mặt vào tài khoản ngân hàng'], 'TO_CASH' => ['BANK_TRANSFER', 'CASH', 'Rút tiền từ tài khoản về quỹ tiền mặt']][$rawType] ?? null;
+    if ($chuyen && $reason === '') $reason = $chuyen[2];
 
     if ($amount <= 0) {
         $error = 'Số tiền phải lớn hơn 0';
     } elseif ($reason === '') {
         $error = 'Vui lòng nhập lý do thu/chi';
     } elseif (!$branchId) {
-        $error = 'Tài khoản chưa được gán chi nhánh';
+        $error = LOI_CHUA_CO_CHI_NHANH;
+    } elseif ($chuyen) {
+        $so = substr((string) (int) round(microtime(true) * 1000), -8);
+        $pdo->beginTransaction();
+        $ghi = $pdo->prepare("INSERT INTO cashbook_entries (code, branch_id, type, amount, reason, payment_method, created_by_id, category) VALUES (?,?,?,?,?,?,?, 'TRANSFER')");
+        $ghi->execute(['PC' . $so, $branchId, 'PAYMENT', $amount, $reason, $chuyen[0], $currentUser['id']]);
+        $ghi->execute(['PT' . $so, $branchId, 'RECEIPT', $amount, $reason, $chuyen[1], $currentUser['id']]);
+        logActivity('CASHBOOK_ADD', "Chuyển quỹ PC$so, PT$so: " . money($amount) . ', ' . $reason);
+        $pdo->commit();
+        redirect('cashbook.php');
     } else {
         $prefix = $type === 'RECEIPT' ? 'PT' : 'PC';
         $code = $prefix . substr((string) (int) round(microtime(true) * 1000), -8);
@@ -58,27 +70,31 @@ $staffList = $staffStmt->fetchAll();
 
 // Số dư đầu kỳ: tổng thu - chi của mọi phiếu trước ngày bắt đầu lọc (chỉ tính các chi nhánh
 // thuộc tenant hiện tại — cashbook_entries không có tenant_id riêng, phải JOIN qua branches).
-$opening = $pdo->prepare(
-    "SELECT COALESCE(SUM(CASE WHEN ce.type='RECEIPT' THEN ce.amount ELSE -ce.amount END),0) AS bal
+// Lọc theo chi nhánh hoặc hình thức thì số dư cũng chỉ của chi nhánh, hình thức đó; lọc theo loại phiếu hay người tạo không làm đổi số dư quỹ.
+$quy = ['b.tenant_id = ?'];
+$quyTs = [$tenantId];
+if ($branchFilter) {
+    $quy[] = 'ce.branch_id = ?';
+    $quyTs[] = $branchFilter;
+}
+if (array_key_exists($paymentFilter, $paymentLabels)) {
+    $quy[] = 'ce.payment_method = ?';
+    $quyTs[] = $paymentFilter;
+}
+$soDu = $pdo->prepare(
+    "SELECT COALESCE(SUM(CASE WHEN ce.created_at < ? THEN IF(ce.type='RECEIPT', ce.amount, -ce.amount) ELSE 0 END),0) AS dau,
+            COALESCE(SUM(IF(ce.type='RECEIPT', ce.amount, -ce.amount)),0) AS cuoi
      FROM cashbook_entries ce JOIN branches b ON b.id = ce.branch_id
-     WHERE ce.created_at < ? AND b.tenant_id = ?"
+     WHERE ce.created_at <= ? AND " . implode(' AND ', $quy)
 );
-$opening->execute([$fromDt, $tenantId]);
-$openingBalance = (float) $opening->fetch()['bal'];
+$soDu->execute([$fromDt, max($fromDt, $toDt), ...$quyTs]);
+[$openingBalance, $closingBalance] = array_map('floatval', $soDu->fetch(PDO::FETCH_NUM));
 
-$where = ['ce.created_at BETWEEN ? AND ?', 'b.tenant_id = ?'];
-$params = [$fromDt, $toDt, $tenantId];
+$where = ['ce.created_at BETWEEN ? AND ?', ...$quy];
+$params = [$fromDt, $toDt, ...$quyTs];
 if ($typeFilter === 'RECEIPT' || $typeFilter === 'PAYMENT') {
     $where[] = 'ce.type = ?';
     $params[] = $typeFilter;
-}
-if ($branchFilter) {
-    $where[] = 'ce.branch_id = ?';
-    $params[] = $branchFilter;
-}
-if (array_key_exists($paymentFilter, $paymentLabels)) {
-    $where[] = 'ce.payment_method = ?';
-    $params[] = $paymentFilter;
 }
 if ($staffFilter) {
     $where[] = 'ce.created_by_id = ?';
@@ -90,12 +106,13 @@ $totals = $pdo->prepare(
     "SELECT COALESCE(SUM(CASE WHEN ce.type = 'RECEIPT' THEN ce.amount ELSE 0 END), 0) AS total_receipt,
             COALESCE(SUM(CASE WHEN ce.type = 'PAYMENT' THEN ce.amount ELSE 0 END), 0) AS total_payment,
             COALESCE(SUM(CASE WHEN ce.category = 'OWNER_DRAW' THEN ce.amount ELSE 0 END), 0) AS owner_draw,
-            COALESCE(SUM(CASE WHEN ce.category = 'OWNER_DEPOSIT' THEN ce.amount ELSE 0 END), 0) AS owner_deposit
+            COALESCE(SUM(CASE WHEN ce.category = 'OWNER_DEPOSIT' THEN ce.amount ELSE 0 END), 0) AS owner_deposit,
+            COALESCE(SUM(CASE WHEN ce.category = 'TRANSFER' AND ce.type = 'RECEIPT' THEN ce.amount ELSE 0 END), 0) AS chuyen_den,
+            COALESCE(SUM(CASE WHEN ce.category = 'TRANSFER' AND ce.type = 'PAYMENT' THEN ce.amount ELSE 0 END), 0) AS chuyen_di
      FROM cashbook_entries ce JOIN branches b ON b.id = ce.branch_id WHERE $whereSql"
 );
 $totals->execute($params);
 $totals = $totals->fetch();
-$closingBalance = $openingBalance + (float) $totals['total_receipt'] - (float) $totals['total_payment'];
 
 $entries = $pdo->prepare(
     "SELECT ce.*, b.name AS branch_name, u.name AS created_by_name, o.code AS order_code, r.code AS receipt_code
@@ -113,7 +130,7 @@ $entries = $entries->fetchAll();
 // Goi y ly do hay dung (phieu thu/chi nhap tay) de go nhanh va dat ten thong nhat cho bao cao
 $reasonStmt = $pdo->prepare(
     "SELECT ce.reason, COUNT(*) AS c FROM cashbook_entries ce JOIN branches b ON b.id = ce.branch_id
-     WHERE b.tenant_id = ? AND ce.auto_generated = 0 GROUP BY ce.reason ORDER BY c DESC, MAX(ce.created_at) DESC LIMIT 12"
+     WHERE b.tenant_id = ? AND ce.auto_generated = 0 AND (ce.category IS NULL OR ce.category <> 'TRANSFER') GROUP BY ce.reason ORDER BY c DESC, MAX(ce.created_at) DESC LIMIT 12"
 );
 $reasonStmt->execute([$tenantId]);
 $reasonList = $reasonStmt->fetchAll(PDO::FETCH_COLUMN);
@@ -165,12 +182,15 @@ require_once __DIR__ . '/inc_header.php';
   </div>
   <div class="card">
     <div class="muted" style="font-size:12px;text-transform:uppercase;margin-bottom:4px;">Tổng thu</div>
-    <div style="font-size:18px;font-weight:700;color:#059669;">+<?= money($totals['total_receipt']) ?></div>
+    <div style="font-size:18px;font-weight:700;color:#059669;"><?= moneyDau($totals['total_receipt'], '+') ?></div>
+    <?php if ((float) $totals['owner_deposit'] > 0): ?><div class="muted" style="font-size:12px;margin-top:2px;">trong đó chủ góp vốn: <?= money($totals['owner_deposit']) ?></div><?php endif; ?>
+    <?php if ((float) $totals['chuyen_den'] > 0): ?><div class="muted" style="font-size:12px;margin-top:2px;">trong đó chuyển quỹ: <?= money($totals['chuyen_den']) ?></div><?php endif; ?>
   </div>
   <div class="card">
     <div class="muted" style="font-size:12px;text-transform:uppercase;margin-bottom:4px;">Tổng chi</div>
-    <div style="font-size:18px;font-weight:700;color:#dc2626;">-<?= money($totals['total_payment']) ?></div>
+    <div style="font-size:18px;font-weight:700;color:#dc2626;"><?= moneyDau($totals['total_payment'], '-') ?></div>
     <?php if ((float) $totals['owner_draw'] > 0): ?><div class="muted" style="font-size:12px;margin-top:2px;">trong đó chủ rút: <?= money($totals['owner_draw']) ?></div><?php endif; ?>
+    <?php if ((float) $totals['chuyen_di'] > 0): ?><div class="muted" style="font-size:12px;margin-top:2px;">trong đó chuyển quỹ: <?= money($totals['chuyen_di']) ?></div><?php endif; ?>
   </div>
   <div class="card">
     <div class="muted" style="font-size:12px;text-transform:uppercase;margin-bottom:4px;">Tồn cuối kỳ</div>
@@ -190,12 +210,14 @@ require_once __DIR__ . '/inc_header.php';
         <select class="input" name="type">
           <option value="RECEIPT">Phiếu thu</option>
           <option value="PAYMENT">Phiếu chi</option>
+          <option value="TO_BANK">Nộp tiền mặt vào tài khoản</option>
+          <option value="TO_CASH">Rút tài khoản về tiền mặt</option>
           <option value="OWNER_DRAW">Chủ rút tiền / chi tiêu cá nhân</option>
           <option value="OWNER_DEPOSIT">Chủ góp thêm vốn</option>
         </select>
-        <div class="muted" style="font-size:11px;margin-top:2px;">Hai loại cuối tách riêng, không tính vào chi phí/lãi lỗ kinh doanh.</div>
+        <div class="muted" style="font-size:11px;margin-top:2px;">Bốn loại cuối tách riêng, không tính vào doanh thu, chi phí kinh doanh.</div>
       </div>
-      <div class="field">
+      <div class="field" id="o-hinh-thuc">
         <label>Hình thức thanh toán</label>
         <select class="input" name="payment_method">
           <?php foreach ($paymentLabels as $val => $lbl): ?>
@@ -205,6 +227,7 @@ require_once __DIR__ . '/inc_header.php';
       </div>
     </div>
 
+    <?= oChiNhanhGhiPhieu($currentUser, 'Ghi vào sổ quỹ chi nhánh') ?>
     <div class="field">
       <label>Số tiền</label>
       <input class="input" type="number" min="1" name="amount" required>
@@ -218,10 +241,22 @@ require_once __DIR__ . '/inc_header.php';
 
     <button type="submit" class="btn">Lưu phiếu</button>
   </form>
+  <script>
+  document.addEventListener('DOMContentLoaded', () => {   // chuyen quy: hinh thuc da ro nen an di, ly do dien san
+    const loai = document.querySelector('form[method=post] select[name=type]'), lyDo = document.querySelector('input[name=reason]'), mau = {TO_BANK: 'Nộp tiền mặt vào tài khoản ngân hàng', TO_CASH: 'Rút tiền từ tài khoản về quỹ tiền mặt'};
+    const doi = () => {
+      document.getElementById('o-hinh-thuc').hidden = loai.value in mau;
+      if (loai.value in mau && (lyDo.value === '' || Object.values(mau).includes(lyDo.value))) lyDo.value = mau[loai.value];
+      else if (Object.values(mau).includes(lyDo.value)) lyDo.value = '';
+    };
+    loai.addEventListener('change', doi);
+    doi();
+  });
+  </script>
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="3">
     <thead>
       <tr><th>Mã phiếu</th><th>Loại</th><th>Nguồn</th><th>Lý do</th><th>Hình thức TT</th><th>Chi nhánh</th><th>Người tạo</th><th>Ngày</th><th class="text-right">Số tiền</th></tr>
     </thead>
@@ -239,7 +274,8 @@ require_once __DIR__ . '/inc_header.php';
               <span class="badge badge-red">Phiếu chi</span>
             <?php endif; ?>
             <?php if (($en['category'] ?? '') === 'OWNER_DRAW'): ?><span class="badge badge-gray">Chủ rút</span>
-            <?php elseif (($en['category'] ?? '') === 'OWNER_DEPOSIT'): ?><span class="badge badge-gray">Chủ góp vốn</span><?php endif; ?>
+            <?php elseif (($en['category'] ?? '') === 'OWNER_DEPOSIT'): ?><span class="badge badge-gray">Chủ góp vốn</span>
+            <?php elseif (($en['category'] ?? '') === 'TRANSFER'): ?><span class="badge badge-gray">Chuyển quỹ</span><?php endif; ?>
           </td>
           <td>
             <?php if ($en['order_code']): ?>

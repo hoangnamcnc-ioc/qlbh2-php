@@ -88,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $thang = $_GET['thang'] ?? date('Y-m');
-if (!preg_match('/^\d{4}-\d{2}$/', $thang)) $thang = date('Y-m');
+if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $thang)) $thang = date('Y-m');
 
 $rowsStmt = $pdo->prepare(
     'SELECT work_date, time_in, time_out, note FROM attendance WHERE tenant_id = ? AND user_id = ? AND work_date LIKE ? ORDER BY work_date DESC'
@@ -168,7 +168,7 @@ require_once __DIR__ . '/inc_header.php';
       <div>Tạm tính thực nhận: <b style="color:#16a34a;"><?= e(money($luongGio + $hoaHong)) ?></b></div>
     </div>
   </div>
-  <table>
+  <table class="bang-gon">
     <thead><tr><th>Ngày</th><th>Vào</th><th>Ra</th><th class="text-right">Giờ</th><th>Ghi chú</th></tr></thead>
     <tbody>
       <?php if (!$rows): ?><tr><td colspan="5" class="text-center muted" style="padding:20px;">Chưa có chấm công trong tháng này.</td></tr><?php endif; ?>

@@ -33,7 +33,7 @@ $returns = $returnsStmt->fetchAll();
 <?php endif; ?>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead>
       <tr><th>Mã đơn trả</th><th>Đơn gốc</th><th>Khách hàng</th><th>Lý do</th><th>Ngày</th><th class="text-right">Hoàn tiền</th></tr>
     </thead>

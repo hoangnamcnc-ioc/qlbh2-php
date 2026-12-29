@@ -123,6 +123,23 @@ function money($amount): string
     return number_format((float) $amount, 0, ',', '.');
 }
 
+/** So hien cho nguoi xem: dau phay thap phan, dau cham ngan, bo so 0 thua (12,5 / 1.200 / 45). */
+function soVn($so, int $le = 1): string
+{
+    $s = number_format((float) $so, $le, ',', '.');
+    return $le > 0 ? rtrim(rtrim($s, '0'), ',') : $s;
+}
+
+/** So tien kem dau: 0 thi khong co dau (tranh "+0", "-0"). */
+function moneyDau($amount, string $dau): string
+{
+    return (round((float) $amount) == 0 ? '' : $dau) . money($amount);
+}
+
+const TRANG_THAI_DON = [
+    'DRAFT' => 'Đặt hàng', 'APPROVED' => 'Duyệt', 'PACKED' => 'Đóng gói', 'SHIPPED' => 'Xuất kho', 'COMPLETED' => 'Hoàn thành', 'CANCELLED' => 'Đã hủy',
+];
+
 function e(?string $s): string
 {
     return htmlspecialchars($s ?? '', ENT_QUOTES, 'UTF-8');
@@ -433,6 +450,54 @@ function effectiveBranchId(array $user): int
     return (int) ($user['branch_id'] ?? 0);
 }
 
+const LOI_CHUA_CO_CHI_NHANH = 'Chưa xác định chi nhánh. Chọn chi nhánh ở ô "Đang bán tại" trong trang Bán hàng, hoặc nhờ quản trị viên gán chi nhánh cho tài khoản.';
+
+/**
+ * Chi nhanh cua phieu dang lap (nhap hang, dat hang, thu chi, thu no, san xuat): quan tri vien chon ngay tren form
+ * (o branch_id cua oChiNhanhGhiPhieu), nguoi khac theo chi nhanh dang lam viec.
+ */
+function chiNhanhGhiPhieu(array $user): int
+{
+    $cn = hasRole('ADMIN') ? layChiNhanhCuaToi((int) ($_POST['branch_id'] ?? 0)) : null;
+    return $cn && $cn['is_active'] ? (int) $cn['id'] : effectiveBranchId($user);
+}
+
+/** Ten cac chi nhanh dang hoat dong [id => ten]; cua hang chi co mot chi nhanh thi tra ve rong (khong can hien o chon). */
+function tenChiNhanhNeuNhieu(): array
+{
+    static $ds = null;
+    if ($ds === null) {
+        $st = db()->prepare('SELECT id, name FROM branches WHERE tenant_id = ? AND is_active = 1 ORDER BY name');
+        $st->execute([currentTenantId()]);
+        $ds = $st->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
+    return count($ds) > 1 ? $ds : [];
+}
+
+/** O "Chi nhanh" tren form lap phieu, de biet phieu ghi vao dau. $khoa: chi nhanh co dinh, khong cho doi (nhap tu don dat hang). */
+function oChiNhanhGhiPhieu(array $user, string $nhan = 'Chi nhánh', int $khoa = 0, string $lop = 'field'): string
+{
+    $ds = tenChiNhanhNeuNhieu();
+    if (!$ds) return '';
+    $chon = $khoa ?: chiNhanhGhiPhieu($user);
+    $h = '<div class="' . $lop . '"><label for="o-chi-nhanh">' . e($nhan) . '</label>';
+    if ($khoa || !hasRole('ADMIN')) {
+        return $h . '<input id="o-chi-nhanh" class="input" value="' . e($ds[$chon] ?? layChiNhanhCuaToi($chon)['name'] ?? 'chưa gán') . '" disabled></div>';
+    }
+    $h .= '<select id="o-chi-nhanh" class="input" name="branch_id" required><option value="">— Chọn chi nhánh —</option>';
+    foreach ($ds as $id => $ten) $h .= '<option value="' . $id . '"' . ($id === $chon ? ' selected' : '') . '>' . e($ten) . '</option>';
+    return $h . '</select></div>';
+}
+
+/** Chi nhanh ghi ton ban dau khi them hang moi: chi nhanh dang lam viec, chua co thi chi nhanh lap dau tien. */
+function chiNhanhTonDau(array $user): int
+{
+    if ($id = effectiveBranchId($user)) return $id;
+    $st = db()->prepare('SELECT MIN(id) FROM branches WHERE tenant_id = ?');
+    $st->execute([currentTenantId()]);
+    return (int) $st->fetchColumn();
+}
+
 /** Tenant (công ty/cửa hàng) của tài khoản đang đăng nhập — dùng để lọc mọi bảng "gốc"
  * (sản phẩm, khách hàng, NCC, danh mục...) sao cho các tenant khác nhau không thấy dữ liệu
  * của nhau. Bắt buộc phải có, vì mọi user đều thuộc đúng 1 tenant kể từ khi migrate. */
@@ -498,7 +563,7 @@ const PERMISSION_GROUP_FILES = [
         'gifts.php', 'marketing_settings.php', 'online_shop_settings.php',
     ],
     'warranty' => ['warranty_claim_view.php', 'warranty_policies.php'],
-    'finance' => ['accounting.php', 'chi_phi.php', 'thue_khac.php', 'to_khai_thue.php', 'hoa_don.php', 'muc_tieu.php', 'chi_dinh_ky.php', 'phan_bo.php', 'kiem_ke_quy.php', 'cashbook.php', 'cashbook_export.php', 'reports.php', 'doi_chieu.php', 'cong_no.php', 'bank_reconcile.php', 'canh_bao.php', 'tro_ly.php', 'phan_tich.php'],
+    'finance' => ['accounting.php', 'so_ke_toan.php', 'chi_phi.php', 'thue_khac.php', 'to_khai_thue.php', 'hoa_don.php', 'muc_tieu.php', 'chi_dinh_ky.php', 'phan_bo.php', 'kiem_ke_quy.php', 'cashbook.php', 'cashbook_export.php', 'reports.php', 'doi_chieu.php', 'cong_no.php', 'bank_reconcile.php', 'canh_bao.php', 'tro_ly.php', 'phan_tich.php'],
     'hr' => ['attendance.php', 'payroll.php', 'work_schedules.php', 'nhan_su.php'],
 ];
 
@@ -534,6 +599,20 @@ function currentUserPermissionGroups(): array
         $cache[$roleId] = $perms ? array_filter(explode(',', $perms)) : [];
     }
     return $cache[$roleId];
+}
+
+const TEN_VAI_TRO = ['ADMIN' => 'Quản trị viên', 'MANAGER' => 'Quản lý', 'CASHIER' => 'Thu ngân'];
+
+/** Ten vai tro hien cho nguoi dung; nguoi co vai tro tuy chinh thi hien dung ten cua hang da dat. */
+function tenVaiTro(array $user): string
+{
+    if (!empty($user['custom_role_id'])) {
+        $stmt = db()->prepare('SELECT name FROM custom_roles WHERE id = ? AND tenant_id = ?');
+        $stmt->execute([(int) $user['custom_role_id'], currentTenantId()]);
+        $ten = (string) $stmt->fetchColumn();
+        if ($ten !== '') return $ten;
+    }
+    return TEN_VAI_TRO[$user['role'] ?? ''] ?? 'Nhân viên';
 }
 
 /** User hien tai co quyen thao tac tren nhom $group hay khong - qua vai tro tuy chinh. */
@@ -686,7 +765,26 @@ function logActivity(string $action, string $detail = '', ?array $taiKhoan = nul
     // Trang goi tu ben ngoai (VNPay IPN / return...) khong nap inc_auth.php: khong co nguoi dang nhap, ghi la "He thong".
     $user = $taiKhoan ?? (function_exists('currentUser') ? currentUser() : null);
     db()->prepare('INSERT INTO activity_logs (user_id, user_name, action, detail, tenant_id) VALUES (?,?,?,?,?)')
-        ->execute([$user['id'] ?? null, $user['name'] ?? 'Hệ thống', $action, $detail, $user['tenant_id'] ?? null]);
+        ->execute([$user['id'] ?? null, $user['name'] ?? 'Hệ thống', $action, mb_substr($detail, 0, 500), $user['tenant_id'] ?? null]);
+}
+
+/** Ma chung tu tiep theo ($dau + so thu tu): lon nhat dang co + 1. Dem so dong thi trung ma ngay sau khi xoa mot phieu cu. */
+function maTiepTheo(PDO $pdo, string $bang, int $tenantId, string $dau, int $soChuSo): string
+{
+    $st = $pdo->prepare("SELECT MAX(CAST(SUBSTRING(code, ?) AS UNSIGNED)) FROM $bang WHERE tenant_id = ? AND code LIKE ?");
+    $st->execute([strlen($dau) + 1, $tenantId, $dau . '%']);
+    return $dau . str_pad((string) ((int) $st->fetchColumn() + 1), $soChuSo, '0', STR_PAD_LEFT);
+}
+
+/** Nhat ky doi gia cua mot mat hang. $doi: [[ten gia, gia cu, gia moi], ...] (null = khong dat gia); khong co gi doi thi khong ghi. */
+function ghiDoiGia(string $matHang, array $doi, string $them = ''): void
+{
+    $chu = $them === '' ? [] : [$them];
+    foreach ($doi as [$ten, $cu, $moi]) {
+        if (($cu === null) === ($moi === null) && round((float) $cu) === round((float) $moi)) continue;
+        $chu[] = $ten . ' ' . ($cu === null ? 'chưa đặt' : money($cu)) . ' → ' . ($moi === null ? 'bỏ' : money($moi));
+    }
+    if ($chu) logActivity('PRODUCT_UPDATE', $matHang . ': ' . implode(', ', $chu));
 }
 
 /** Đọc 1 giá trị cấu hình chung của cửa hàng (bảng store_settings, dạng key-value, theo tenant). */
@@ -809,7 +907,8 @@ function recordCashbookEntry(
     string $paymentMethod,
     int $createdById,
     ?int $orderId = null,
-    ?int $receiptId = null
+    ?int $receiptId = null,
+    ?string $nhomChi = null
 ): void {
     if ($amount <= 0 || !$branchId) {
         return;
@@ -817,9 +916,12 @@ function recordCashbookEntry(
     $prefix = $type === 'RECEIPT' ? 'PT' : 'PC';
     $code = genCode($prefix);
     db()->prepare(
-        'INSERT INTO cashbook_entries (code, branch_id, type, amount, reason, payment_method, created_by_id, order_id, receipt_id, auto_generated) VALUES (?,?,?,?,?,?,?,?,?,1)'
-    )->execute([$code, $branchId, $type, $amount, $reason, $paymentMethod, $createdById, $orderId, $receiptId]);
+        'INSERT INTO cashbook_entries (code, branch_id, type, amount, reason, payment_method, created_by_id, order_id, receipt_id, expense_group, auto_generated) VALUES (?,?,?,?,?,?,?,?,?,?,1)'
+    )->execute([$code, $branchId, $type, $amount, $reason, $paymentMethod, $createdById, $orderId, $receiptId, $nhomChi]);
 }
+
+/** Phi hang van chuyen giu lai khi chuyen tien thu ho: phieu chi gan voi don nhung la chi phi van chuyen cua cua hang, khong phai tien tra lai khach. */
+const LY_DO_PHI_COD = 'Phí vận chuyển hãng khấu trừ từ COD';
 
 /**
  * Số tiền ĐÃ THU RÒNG của 1 đơn theo từng phương thức thanh toán (thu - chi/hoàn đã ghi sổ quỹ
@@ -830,7 +932,7 @@ function soTienDaThuRongTheoPhuongThuc(PDO $pdo, int $orderId, bool $boQuaPhiShi
 {
     // $boQuaPhiShip: phi hang van chuyen khau tru tu COD la chi phi cua cua hang, khong phai tien da tra lai khach.
     // Khi hoan tien tra hang phai tinh theo so khach da tra, neu khong so quy ghi thieu dung phan phi do.
-    $loc = $boQuaPhiShip ? " AND NOT (type = 'PAYMENT' AND reason LIKE 'Phí vận chuyển hãng khấu trừ từ COD%')" : '';
+    $loc = $boQuaPhiShip ? " AND NOT (type = 'PAYMENT' AND reason LIKE '" . LY_DO_PHI_COD . "%')" : '';
     $stmt = $pdo->prepare(
         "SELECT payment_method AS m,
                 SUM(CASE WHEN type = 'RECEIPT' THEN amount ELSE -amount END) AS net
@@ -978,9 +1080,7 @@ function huyDonHangTrongGiaoDich(PDO $pdo, array $order, int $userId, ?string $r
             continue; // dich vu khong quan ly ton kho
         }
         if ($productType === 'COMBO') {
-            $comboStmt = $pdo->prepare('SELECT component_product_id, quantity AS comp_qty FROM combo_items WHERE combo_product_id = ?');
-            $comboStmt->execute([$item['product_id']]);
-            foreach ($comboStmt->fetchAll() as $comp) {
+            foreach (thanhPhanComboCoKho($pdo, (int) $item['product_id']) as $comp) {
                 capNhatTonKho($pdo, (int) $order['branch_id'], (int) $comp['component_product_id'], null, (float) $comp['comp_qty'] * (float) $item['quantity']);
             }
             continue;
@@ -995,6 +1095,7 @@ function huyDonHangTrongGiaoDich(PDO $pdo, array $order, int $userId, ?string $r
     $pdo->prepare("UPDATE orders SET status = 'CANCELLED' WHERE id = ?")->execute([$orderId]);
     $pdo->prepare('INSERT INTO order_status_history (order_id, from_status, to_status, note, changed_by_id) VALUES (?,?,"CANCELLED",?,?)')
         ->execute([$orderId, $order['status'], $reason, $userId]);
+    logActivity('ORDER_CANCEL', $order['code'] . ', ' . money((float) $order['total_amount']) . ($reason ? ', lý do: ' . $reason : ''));
 }
 
 /** Khoang cach (met) giua 2 toa do GPS theo cong thuc Haversine. */
@@ -1044,7 +1145,187 @@ function capNhatGiaVonKhiNhap(PDO $pdo, int $productId, ?int $variantId, float $
         $pdo->prepare('UPDATE product_variants SET cost_price = ? WHERE id = ?')->execute([$newCost, $variantId]);
     } else {
         $pdo->prepare('UPDATE products SET cost_price = ? WHERE id = ?')->execute([$newCost, $productId]);
+        capNhatGiaVonCombo($pdo, $productId);
     }
+}
+
+/**
+ * Don gia nhap kho tung dong phieu nhap = gia mua - chiet khau + chi phi nhap hang (van chuyen, boc xep...), chia theo thanh tien (thanh tien = 0 het thi chia theo
+ * so luong). Day moi la gia von dung cua hang; de nguyen gia mua thi tien van chuyen khong nam o dau ca. $dong = [[so luong, don gia], ...]; giu nguyen khoa.
+ */
+function donGiaNhapKho(array $dong, float $chietKhau, float $chiPhi): array
+{
+    $tien = 0.0;
+    $sl = 0.0;
+    foreach ($dong as [$q, $g]) {
+        $tien += $q * $g;
+        $sl += $q;
+    }
+    $cong = max(0.0, $tien - $chietKhau + $chiPhi);
+    return array_map(static fn($d) => $tien > 0 ? $d[1] * $cong / $tien : ($sl > 0 ? $cong / $sl : 0.0), $dong);
+}
+
+/** Gia von hien tai cua 1 combo = tong (so luong x gia von) cac san pham thanh phan; null neu combo chua co thanh phan. */
+function giaVonCombo(PDO $pdo, int $comboId): ?float
+{
+    $st = $pdo->prepare('SELECT SUM(ci.quantity * p.cost_price) FROM combo_items ci JOIN products p ON p.id = ci.component_product_id WHERE ci.combo_product_id = ?');
+    $st->execute([$comboId]);
+    $v = $st->fetchColumn();
+    return $v === null || $v === false ? null : round((float) $v, 2);
+}
+
+/** Tinh lai gia von luu san cua combo $id va cua moi combo co chua san pham $id (goi khi thanh phan hay gia von thay doi); $id = null: moi combo cua cua hang. */
+function capNhatGiaVonCombo(PDO $pdo, ?int $id = null): void
+{
+    $st = $pdo->prepare('SELECT DISTINCT ci.combo_product_id FROM combo_items ci JOIN products p ON p.id = ci.combo_product_id WHERE p.tenant_id = ?'
+        . ($id !== null ? ' AND (ci.combo_product_id = ? OR ci.component_product_id = ?)' : ''));
+    $st->execute($id !== null ? [currentTenantId(), $id, $id] : [currentTenantId()]);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $combo) {
+        $von = giaVonCombo($pdo, (int) $combo);
+        if ($von !== null) $pdo->prepare("UPDATE products SET cost_price = ? WHERE id = ? AND product_type = 'COMBO'")->execute([$von, (int) $combo]);
+    }
+}
+
+/** Gia tri vat tu dong goi, qua tang da tu tru kho kem cac don ban trong khoang thoi gian (don huy da hoan kho khong tinh). $dk: dieu kien chi nhanh tren bi danh o. */
+function giaTriVatTuKemDon(PDO $pdo, string $tuLuc, string $denLuc, string $dk, array $thamSo): float
+{
+    $st = $pdo->prepare("SELECT COALESCE(SUM(a.qty * a.cost_price), 0) FROM order_auto_deductions a JOIN orders o ON o.id = a.order_id
+        WHERE o.created_at BETWEEN ? AND ? AND a.restored = 0 AND o.status NOT IN ('CANCELLED','DRAFT')$dk");
+    $st->execute([$tuLuc, $denLuc, ...$thamSo]);
+    return (float) $st->fetchColumn();
+}
+
+/** Pham vi chi nhanh cua don (bi danh o) trong cua hang: 1 chi nhanh, hoac tat ca neu $branchId = 0. Tra ve [dieu kien SQL, tham so]. */
+function phamViDonHang(int $tenantId, int $branchId): array
+{
+    return $branchId > 0 ? [' AND o.branch_id IN (SELECT id FROM branches WHERE tenant_id = ? AND id = ?)', [$tenantId, $branchId]] : [' AND o.branch_id IN (SELECT id FROM branches WHERE tenant_id = ?)', [$tenantId]];
+}
+
+/** So don va doanh thu thuan trong khoang thoi gian ($branchId = 0: ca cua hang): tong tien don (gom phi giao thu cua khach) tru tien hang khach tra lai trong ky. */
+function doanhThuThuan(PDO $pdo, int $tenantId, int $branchId, string $tu, string $den): array
+{
+    [$dk, $ts] = phamViDonHang($tenantId, $branchId);
+    $st = $pdo->prepare("SELECT COUNT(*), COALESCE(SUM(o.total_amount), 0) FROM orders o WHERE o.created_at BETWEEN ? AND ? AND o.status NOT IN ('CANCELLED','DRAFT')$dk");
+    $st->execute([$tu, $den, ...$ts]);
+    [$soDon, $ban] = $st->fetch(PDO::FETCH_NUM);
+    $st = $pdo->prepare("SELECT COALESCE(SUM(r.refund_amount), 0) FROM order_returns r JOIN orders o ON o.id = r.order_id WHERE r.created_at BETWEEN ? AND ?$dk");
+    $st->execute([$tu, $den, ...$ts]);
+    $tra = (float) $st->fetchColumn();
+    return ['so_don' => (int) $soDon, 'tra' => $tra, 'doanh_thu' => (float) $ban - $tra];
+}
+
+/**
+ * Doanh thu thuan, gia von va lai gop trong khoang thoi gian. MOT cach tinh dung chung cho Tong quan, Bao cao, ban tin sang, tro ly, phan tich:
+ * lai gop = doanh thu thuan - gia von chot luc ban (da bot hang tra lai) - vat tu dong goi, qua tang da xuat kem don.
+ */
+function laiGopTrongKy(PDO $pdo, int $tenantId, int $branchId, string $tu, string $den): array
+{
+    $kq = doanhThuThuan($pdo, $tenantId, $branchId, $tu, $den);
+    [$dk, $ts] = phamViDonHang($tenantId, $branchId);
+    $gia = 'COALESCE(oi.cost_price, v.cost_price, p.cost_price)';   // don rat cu chua luu gia von thi lay gia hien tai
+    $noi = 'JOIN products p ON p.id = oi.product_id LEFT JOIN product_variants v ON v.id = oi.variant_id';
+    $st = $pdo->prepare("SELECT COALESCE(SUM(oi.quantity * $gia), 0) FROM orders o JOIN order_items oi ON oi.order_id = o.id $noi WHERE o.created_at BETWEEN ? AND ? AND o.status NOT IN ('CANCELLED','DRAFT')$dk");
+    $st->execute([$tu, $den, ...$ts]);
+    $von = (float) $st->fetchColumn();
+    $st = $pdo->prepare("SELECT COALESCE(SUM(ri.quantity * $gia), 0) FROM order_returns r JOIN orders o ON o.id = r.order_id JOIN order_return_items ri ON ri.return_id = r.id
+        JOIN order_items oi ON oi.id = ri.order_item_id $noi WHERE r.created_at BETWEEN ? AND ?$dk");
+    $st->execute([$tu, $den, ...$ts]);
+    $von -= (float) $st->fetchColumn();
+    $vatTu = giaTriVatTuKemDon($pdo, $tu, $den, $dk, $ts);
+    return $kq + ['gia_von' => $von, 'vat_tu' => $vatTu, 'lai' => $kq['doanh_thu'] - $von - $vatTu];
+}
+
+/** Bang con SQL (cot product_id, variant_id, sl, tien, von): hang ban trong ky da bot hang khach tra lai trong ky. $dk nhu phamViDonHang(); tham so: [tu, den, ...ts, tu, den, ...ts]. */
+function sqlHangBanThuan(string $dk): string
+{
+    return "(SELECT oi.product_id, oi.variant_id, SUM(oi.quantity) AS sl, SUM(oi.line_total) AS tien, SUM(oi.quantity * COALESCE(oi.cost_price, 0)) AS von
+               FROM orders o JOIN order_items oi ON oi.order_id = o.id WHERE o.created_at BETWEEN ? AND ? AND o.status NOT IN ('CANCELLED','DRAFT')$dk GROUP BY oi.product_id, oi.variant_id
+             UNION ALL
+             SELECT oi.product_id, oi.variant_id, -SUM(ri.quantity), -SUM(ri.line_total), -SUM(ri.quantity * COALESCE(oi.cost_price, 0))
+               FROM order_returns r JOIN orders o ON o.id = r.order_id JOIN order_return_items ri ON ri.return_id = r.id JOIN order_items oi ON oi.id = ri.order_item_id
+              WHERE r.created_at BETWEEN ? AND ?$dk GROUP BY oi.product_id, oi.variant_id)";
+}
+
+/** Tong tien khach da mua (don chua huy) da tru hang tra lai: dung de xep hang the va hien o ho so khach. */
+function tongMuaCuaKhach(PDO $pdo, int $customerId): float
+{
+    $st = $pdo->prepare("SELECT (SELECT COALESCE(SUM(o.total_amount), 0) FROM orders o WHERE o.customer_id = ? AND o.status NOT IN ('CANCELLED','DRAFT'))
+        - (SELECT COALESCE(SUM(r.refund_amount), 0) FROM order_returns r JOIN orders o ON o.id = r.order_id WHERE o.customer_id = ?)");
+    $st->execute([$customerId, $customerId]);
+    return (float) $st->fetchColumn();
+}
+
+/** Nhung mat hang trong $ids da co chung tu kho (nhap, ban, kiem, chuyen, huy, san xuat, vat tu kem don): ['id san pham:id bien the' => true]. */
+function matHangDaPhatSinh(PDO $pdo, array $ids): array
+{
+    $co = [];
+    foreach (array_chunk(array_unique(array_map('intval', $ids)), 500) as $nhom) {
+        $in = implode(',', $nhom);
+        foreach (['stock_receipt_items', 'order_items', 'stock_take_items', 'stock_transfer_items', 'stock_write_offs'] as $bang) {
+            foreach ($pdo->query("SELECT DISTINCT product_id, IFNULL(variant_id, 0) AS v FROM $bang WHERE product_id IN ($in)")->fetchAll() as $r) $co[$r['product_id'] . ':' . $r['v']] = true;
+        }
+        foreach ([
+            "SELECT DISTINCT product_id FROM productions WHERE product_id IN ($in)", "SELECT DISTINCT material_id FROM production_items WHERE material_id IN ($in)",
+            "SELECT DISTINCT product_id FROM order_auto_deductions WHERE product_id IN ($in)",
+            "SELECT DISTINCT ci.component_product_id FROM combo_items ci JOIN order_items oi ON oi.product_id = ci.combo_product_id WHERE ci.component_product_id IN ($in)",
+        ] as $sql) {
+            foreach ($pdo->query($sql)->fetchAll(PDO::FETCH_COLUMN) as $id) $co[$id . ':0'] = true;
+        }
+    }
+    return $co;
+}
+
+/**
+ * Dat lai so ton cua mot so mat hang tai 1 chi nhanh (sua truc tiep o trang kho, nhap tu file). Mat hang da co chung tu kho thi lap kem mot phieu kiem hang da can bang
+ * cho phan chenh lech: so kho S2d co chung tu, ton dau ky truoc khong tu doi theo. Mat hang chua co chung tu nao thi day la khai bao ton ban dau.
+ * $dong: [[id san pham, id bien the hoac null, ton moi]]. $chungPhieu: cac dong la mot viec (chuyen qua lai), co 1 mat hang da co chung tu thi ghi het vao phieu.
+ * Phai goi trong giao dich. Tra ve ma phieu kiem hang da lap, hoac null.
+ */
+function datTonKho(PDO $pdo, int $branchId, int $userId, array $dong, string $ghiChu, bool $chungPhieu = false): ?string
+{
+    $daCo = matHangDaPhatSinh($pdo, array_column($dong, 0));
+    if ($chungPhieu && $daCo) foreach ($dong as [$pid, $vid]) $daCo[$pid . ':' . (int) $vid] = true;
+    $lech = [];
+    $doc = $pdo->prepare('SELECT id, quantity FROM inventory WHERE branch_id = ? AND product_id = ? AND variant_id <=> ? FOR UPDATE');
+    foreach ($dong as [$pid, $vid, $moi]) {
+        $doc->execute([$branchId, $pid, $vid]);
+        $inv = $doc->fetch();
+        $doc->closeCursor();
+        if ($inv) $pdo->prepare('UPDATE inventory SET quantity = ? WHERE id = ?')->execute([$moi, $inv['id']]);
+        else $pdo->prepare('INSERT INTO inventory (branch_id, product_id, variant_id, quantity) VALUES (?,?,?,?)')->execute([$branchId, $pid, $vid, $moi]);
+        $cu = (float) ($inv['quantity'] ?? 0);
+        if (abs($moi - $cu) >= 0.0005 && isset($daCo[$pid . ':' . (int) $vid])) $lech[] = [$pid, $vid, $cu, $moi];
+    }
+    if (!$lech) return null;
+    $ma = genCode('KK');
+    $pdo->prepare("INSERT INTO stock_takes (code, branch_id, created_by_id, status, balanced_by_id, balanced_at, note) VALUES (?,?,?, 'BALANCED', ?, NOW(), ?)")
+        ->execute([$ma, $branchId, $userId, $userId, mb_substr($ghiChu, 0, 255)]);
+    $phieu = (int) $pdo->lastInsertId();
+    $them = $pdo->prepare('INSERT INTO stock_take_items (take_id, product_id, variant_id, system_qty, counted_qty) VALUES (?,?,?,?,?)');
+    foreach ($lech as [$pid, $vid, $cu, $moi]) $them->execute([$phieu, $pid, $vid, $cu, $moi]);
+    return $ma;
+}
+
+/** Thanh phan phai tru / hoan kho cua 1 combo. Dich vu di kem trong combo (cong lap dat...) khong co ton kho nen khong nam trong danh sach nay. */
+function thanhPhanComboCoKho(PDO $pdo, int $comboId): array
+{
+    $st = $pdo->prepare("SELECT ci.component_product_id, ci.quantity AS comp_qty FROM combo_items ci JOIN products p ON p.id = ci.component_product_id WHERE ci.combo_product_id = ? AND p.product_type <> 'SERVICE'");
+    $st->execute([$comboId]);
+    return $st->fetchAll();
+}
+
+/** O chon tien mat / chuyen khoan khi tra tien nha cung cap, kem nhac muc 5 trieu dong/lan (ND 68/2026 Dieu 6 khoan 1). $oTien: id cua o nhap so tien. */
+function oHinhThucTra(string $ten, string $oTien, string $nhan = 'Hình thức trả'): string
+{
+    $id = 'htt-' . $ten;
+    return '<div class="field" style="margin:0;"><label for="' . $id . '">' . $nhan . '</label><select class="input" id="' . $id . '" name="' . $ten . '"><option value="CASH">Tiền mặt</option><option value="BANK_TRANSFER">Chuyển khoản</option></select></div>'
+        . '<div id="' . $id . '-nhac" style="display:none;flex-basis:100%;font-size:12px;color:#b45309;margin-top:4px;">Mỗi lần trả từ 5 triệu đồng nên chuyển khoản: trả tiền mặt thì khoản này không được tính là chi phí khi nộp thuế theo thu nhập.</div>'
+        . '<script>document.addEventListener("DOMContentLoaded",()=>{const t=document.getElementById(' . json_encode($oTien) . '),h=document.getElementById("' . $id . '"),n=document.getElementById("' . $id . '-nhac"),f=()=>{n.style.display=h.value==="CASH"&&parseFloat(t.value)>=5000000?"block":"none";};t.addEventListener("input",f);h.addEventListener("change",f);f();});</script>';
+}
+
+function hinhThucTraDaChon(string $ten): string
+{
+    return ($_POST[$ten] ?? '') === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'CASH';
 }
 
 const RATE_LIMIT_MAX = 5;
@@ -1228,10 +1509,16 @@ function veKhoiPhanTrang(int $totalRows, int $page, int $pageSize = TRANG_MAC_DI
     echo '</div></div>';
 }
 
-/** Ma so thue Viet Nam: 10 so, hoac 13 so (10 + 3 so chi nhanh, co the cach bang dau gach). Tra ve dang chuan hoa hoac null neu sai. */
+const LOI_MA_SO_THUE = 'Mã số thuế gồm 10 số (chi nhánh: 13 số, ví dụ 0312345678-001); cá nhân, hộ kinh doanh dùng số căn cước 12 số';
+
+/**
+ * Ma so thue Viet Nam: 10 so, hoac 13 so (10 + 3 so chi nhanh, co the cach bang dau gach); ca nhan, ho kinh doanh dung so dinh danh 12 so (tu 01/7/2025).
+ * Tra ve dang chuan hoa hoac null neu sai.
+ */
 function chuanHoaMaSoThue(string $raw): ?string
 {
     $s = preg_replace('/\s+/', '', $raw);
+    if (preg_match('/^\d{12}$/', $s)) return $s;
     if (preg_match('/^(\d{10})(?:-?(\d{3}))?$/', $s, $m)) {
         return $m[1] . (isset($m[2]) ? '-' . $m[2] : '');
     }
@@ -1303,13 +1590,22 @@ function thanhTabNghiepVu(string $nhom): string
     if (count($tabs) < 2) {
         return '';
     }
-    $html = '<div class="tab-nghiep-vu" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;">';
-    foreach ($tabs as $file => $nhan) {
-        $dang = $file === $currentFile;
-        $html .= '<a href="' . e($file) . '" style="padding:6px 12px;border-radius:6px;font-size:13px;text-decoration:none;'
+    foreach ($tabs as $file => $nhan) $tabs[$file] = [$nhan, $file === $currentFile];
+    return veDayTab($tabs);
+}
+
+/** Ve day tab: [duong dan => [nhan, dang mo]]. Nhieu tab qua thi tren dien thoai doi thanh o chon mot dong, khong chiem nua man hinh. */
+function veDayTab(array $tabs): string
+{
+    $dai = count($tabs) > 5;
+    $html = '<div class="tab-nghiep-vu' . ($dai ? ' tab-dai' : '') . '" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;">';
+    $chon = '';
+    foreach ($tabs as $href => [$nhan, $dang]) {
+        $html .= '<a href="' . e($href) . '" style="padding:6px 12px;border-radius:6px;font-size:13px;text-decoration:none;'
             . ($dang ? 'background:var(--brand,#2563eb);color:#fff;font-weight:600;' : 'background:#f1f5f9;color:#334155;') . '">' . e($nhan) . '</a>';
+        $chon .= '<option value="' . e($href) . '"' . ($dang ? ' selected' : '') . '>' . e($nhan) . '</option>';
     }
-    return $html . '</div>';
+    return $html . '</div>' . ($dai ? '<select class="tab-chon" aria-label="Chuyển sang trang khác cùng nhóm" autocomplete="off" onchange="location.href=this.value">' . $chon . '</select>' : '');
 }
 
 /** Thanh tab chung cua nhom Thue (lich & so sach, cac mau to khai, so thue khac) - cung kieu chu voi thanhTabNghiepVu. */
@@ -1318,20 +1614,17 @@ function thanhTabThue(string $mau = ''): string
     global $currentFile;
     $nam = (int) ($_GET['nam'] ?? date('Y'));
     $tabs = [
-        'accounting.php?nam=' . $nam => ['Lịch & sổ sách', $currentFile === 'accounting.php'],
+        'accounting.php?nam=' . $nam => ['Ước tính & lịch hạn', $currentFile === 'accounting.php'],
+        'so_ke_toan.php?nam=' . $nam => ['Sổ kế toán S1a–S2e', $currentFile === 'so_ke_toan.php'],
     ];
-    foreach (['sansang' => 'Sẵn sàng kê khai', 'tonghop' => 'Tổng hợp theo quý', '01tkn' => 'Thông báo doanh thu', 'dubao' => 'Dự báo ngưỡng', '01cnkd' => 'Tờ khai quý 01/CNKD',
-        '02qtt' => 'Quyết toán TNCN', 'thumua' => 'Bảng kê thu mua không hóa đơn', 'giam43' => 'Giảm 30% TNCN (NĐ 398)', 'ddkd' => 'Thông báo địa điểm KD',
+    foreach (['sansang' => 'Sẵn sàng kê khai', 'tonghop' => 'Tổng hợp theo quý', '01tkn' => 'Thông báo doanh thu', 'dubao' => 'Dự báo ngưỡng', '01cnkd' => 'Tờ khai quý 01/CNKD']
+        + ($nam === 2025 || $nam === 2026 ? ['giam20' => 'Giảm 20% GTGT (NĐ 174)'] : [])
+        + ['02qtt' => 'Quyết toán TNCN', 'thumua' => 'Bảng kê thu mua không hóa đơn', 'giam43' => 'Giảm 30% TNCN (NĐ 398)', 'ddkd' => 'Thông báo địa điểm KD',
         'bkstk' => 'Thông báo số tài khoản', 'bkhtk' => 'Bảng kê tồn kho, máy móc'] as $k => $t) {
         $tabs['to_khai_thue.php?mau=' . $k . '&nam=' . $nam] = [$t, $currentFile === 'to_khai_thue.php' && $mau === $k];
     }
     $tabs['thue_khac.php'] = ['Sổ thuế khác (S3a)', $currentFile === 'thue_khac.php'];
-    $html = '<div class="tab-nghiep-vu" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;">';
-    foreach ($tabs as $href => [$nhan, $dang]) {
-        $html .= '<a href="' . e($href) . '" style="padding:6px 12px;border-radius:6px;font-size:13px;text-decoration:none;'
-            . ($dang ? 'background:var(--brand,#2563eb);color:#fff;font-weight:600;' : 'background:#f1f5f9;color:#334155;') . '">' . e($nhan) . '</a>';
-    }
-    return $html . '</div>';
+    return veDayTab($tabs);
 }
 
 // ===== Chi phi kinh doanh, thue theo thu nhap, khoa so (nang cap ke toan thue) =====
@@ -1342,7 +1635,7 @@ function nhomChiPhi(): array
     return [
         'RENT' => 'Thuê mặt bằng', 'UTILITY' => 'Điện, nước, internet', 'SALARY' => 'Lương nhân viên',
         'TRANSPORT' => 'Vận chuyển, giao hàng', 'MARKETING' => 'Quảng cáo, marketing', 'REPAIR' => 'Sửa chữa, bảo trì',
-        'FEE' => 'Phí ngân hàng, phí sàn', 'TAX' => 'Thuế, lệ phí', 'OTHER' => 'Chi phí khác',
+        'FEE' => 'Phí ngân hàng, phí sàn', 'INTEREST' => 'Lãi vay vốn kinh doanh', 'TAX' => 'Thuế, lệ phí', 'OTHER' => 'Chi phí khác',
     ];
 }
 
@@ -1359,50 +1652,29 @@ function kyDaKhoa(string $date): bool
     return $k !== null && substr($date, 0, 10) <= $k;
 }
 
-/** Dieu kien SQL cua cac khoan chi kinh doanh (phieu chi nhap tay, khong phai chu rut, hoan tien don, tra NCC). */
+/**
+ * Dieu kien SQL cua cac khoan chi kinh doanh: phieu chi nhap tay (khong phai chu rut, chuyen quy noi bo, hoan tien don, tra NCC) va phi hang van chuyen giu lai tu COD.
+ * Don COD da huy thi khach chi duoc hoan phan con lai sau phi, tuc khach chiu phi do, nen khong tinh la chi phi cua cua hang.
+ */
 function dieuKienChiKinhDoanh(): string
 {
-    return "ce.type = 'PAYMENT' AND ce.auto_generated = 0 AND ce.order_id IS NULL AND ce.receipt_id IS NULL AND (ce.category IS NULL OR ce.category NOT IN ('OWNER_DRAW','OWNER_DEPOSIT'))";
+    return "ce.type = 'PAYMENT' AND (ce.category IS NULL OR ce.category NOT IN ('OWNER_DRAW','OWNER_DEPOSIT','TRANSFER'))
+        AND ((ce.auto_generated = 0 AND ce.order_id IS NULL AND ce.receipt_id IS NULL) 
+          OR (ce.reason LIKE '" . LY_DO_PHI_COD . "%' AND NOT EXISTS (SELECT 1 FROM orders ox WHERE ox.id = ce.order_id AND ox.status = 'CANCELLED')))";
 }
 
 /**
- * Chi phi cua 1 nam de tinh thue theo thu nhap: gia von hang ban (tru hang tra lai) + chi phi da danh dau "duoc tru".
- * Chi phi chua phan loai KHONG duoc tru cho den khi chu cua hang phan loai.
+ * Chi phi cua 1 nam de tinh thue theo thu nhap: gia tri hang xuat ban theo so S2d (tru hang tra lai, gom vat tu va qua tang kem don) + chi phi da danh dau
+ * "duoc tru" + khau hao, phan bo da trich. Chi phi chua phan loai KHONG duoc tru cho den khi chu cua hang phan loai. 'muc' = 6 muc a-e cua to quyet toan.
  */
 function tongHopChiPhiNam(PDO $pdo, int $tenantId, string $nam): array
 {
-    $gv = $pdo->prepare(
-        "SELECT COALESCE(SUM(COALESCE(NULLIF(oi.cost_price,0), p.cost_price, 0) * oi.quantity),0)
-         FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN branches b ON b.id = o.branch_id
-         JOIN products p ON p.id = oi.product_id
-         WHERE YEAR(o.created_at) = ? AND o.status NOT IN ('CANCELLED','DRAFT') AND b.tenant_id = ?"
-    );
-    $gv->execute([$nam, $tenantId]);
-    $giaVon = (float) $gv->fetchColumn();
-    $gt = $pdo->prepare(
-        "SELECT COALESCE(SUM(COALESCE(NULLIF(oi.cost_price,0), p.cost_price, 0) * ri.quantity),0)
-         FROM order_return_items ri JOIN order_returns r ON r.id = ri.return_id JOIN order_items oi ON oi.id = ri.order_item_id
-         JOIN products p ON p.id = ri.product_id JOIN orders o ON o.id = r.order_id JOIN branches b ON b.id = o.branch_id
-         WHERE YEAR(r.created_at) = ? AND b.tenant_id = ?"
-    );
-    $gt->execute([$nam, $tenantId]);
-    $giaVon = max(0.0, $giaVon - (float) $gt->fetchColumn());
-
-    $cp = $pdo->prepare(
-        'SELECT COALESCE(SUM(CASE WHEN ce.deductible = 1 THEN ce.amount ELSE 0 END),0) AS duoc_tru,
-                COALESCE(SUM(CASE WHEN ce.deductible = 0 THEN ce.amount ELSE 0 END),0) AS khong_tru,
-                COALESCE(SUM(CASE WHEN ce.deductible IS NULL THEN ce.amount ELSE 0 END),0) AS chua_pl_tien,
-                COALESCE(SUM(CASE WHEN ce.deductible IS NULL THEN 1 ELSE 0 END),0) AS chua_pl_so
-         FROM cashbook_entries ce JOIN branches b ON b.id = ce.branch_id
-         WHERE YEAR(ce.created_at) = ? AND b.tenant_id = ? AND ' . dieuKienChiKinhDoanh()
-    );
-    $cp->execute([$nam, $tenantId]);
-    $r = $cp->fetch();
-    $pb = phanBoChiPhiNam($pdo, $tenantId, $nam);
+    require_once __DIR__ . '/inc_so_ke_toan.php';
+    $c = chiPhiHopLyKy($pdo, $tenantId, "$nam-01-01", "$nam-12-31");
     return [
-        'khau_hao' => $pb['khau_hao'], 'phan_bo_tra_truoc' => $pb['tra_truoc'],
-        'gia_von' => $giaVon, 'chi_phi_duoc_tru' => (float) $r['duoc_tru'] + $pb['khau_hao'] + $pb['tra_truoc'], 'chi_phi_khong_tru' => (float) $r['khong_tru'],
-        'chua_phan_loai_tien' => (float) $r['chua_pl_tien'], 'chua_phan_loai_so' => (int) $r['chua_pl_so'],
+        'khau_hao' => $c['khau_hao'], 'phan_bo_tra_truoc' => $c['tra_truoc'], 'muc' => $c['muc'], 'tong' => $c['tong'],
+        'gia_von' => $c['muc']['a'], 'chi_phi_duoc_tru' => $c['chi_duoc_tru'] + $c['khau_hao'] + $c['tra_truoc'], 'chi_phi_khong_tru' => $c['chi_khong_tru'],
+        'chua_phan_loai_tien' => $c['chua_phan_loai_tien'], 'chua_phan_loai_so' => $c['chua_phan_loai_so'], 'ngoai' => $c['ngoai'],
     ];
 }
 
@@ -1410,63 +1682,6 @@ function tongHopChiPhiNam(PDO $pdo, int $tenantId, string $nam): array
 function thueSuatTncnThuNhap(float $doanhThu): float
 {
     return $doanhThu > 50000000000 ? 0.20 : ($doanhThu > 3000000000 ? 0.17 : 0.15);
-}
-
-/** Gia von hang ban trong khoang ngay (tru hang tra lai), dung cho so doanh thu chi phi S2c. */
-function giaVonTheoKy(PDO $pdo, int $tenantId, string $tu, string $den): float
-{
-    $gv = $pdo->prepare(
-        "SELECT COALESCE(SUM(COALESCE(NULLIF(oi.cost_price,0), p.cost_price, 0) * oi.quantity),0)
-         FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN branches b ON b.id = o.branch_id
-         JOIN products p ON p.id = oi.product_id
-         WHERE DATE(o.created_at) BETWEEN ? AND ? AND o.status NOT IN ('CANCELLED','DRAFT') AND b.tenant_id = ?"
-    );
-    $gv->execute([$tu, $den, $tenantId]);
-    $v = (float) $gv->fetchColumn();
-    $gt = $pdo->prepare(
-        "SELECT COALESCE(SUM(COALESCE(NULLIF(oi.cost_price,0), p.cost_price, 0) * ri.quantity),0)
-         FROM order_return_items ri JOIN order_returns r ON r.id = ri.return_id JOIN order_items oi ON oi.id = ri.order_item_id
-         JOIN products p ON p.id = ri.product_id JOIN orders o ON o.id = r.order_id JOIN branches b ON b.id = o.branch_id
-         WHERE DATE(r.created_at) BETWEEN ? AND ? AND b.tenant_id = ?"
-    );
-    $gt->execute([$tu, $den, $tenantId]);
-    return max(0.0, $v - (float) $gt->fetchColumn());
-}
-
-/**
- * Số lượng nhập, xuất từng mặt hàng trong kỳ, từ mọi chứng từ làm đổi tồn kho: phiếu nhập, đơn bán (combo tách ra thành phần),
- * khách trả, trả nhà cung cấp, xuất hủy, sản xuất, vật tư/quà tặng kèm đơn, cân bằng kiểm kho. Chuyển kho giữa các chi nhánh của
- * cùng cửa hàng không tính. Dịch vụ không có tồn nên không có trong sổ. Trả về [product_id => ['nhap' => x, 'xuat' => y]].
- */
-function nhapXuatTheoKy(PDO $pdo, int $tenantId, string $tu, string $den): array
-{
-    $ban = "FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN branches b ON b.id = o.branch_id JOIN products p ON p.id = oi.product_id";
-    $banDk = "WHERE o.created_at >= ? AND o.created_at < ? AND o.status NOT IN ('CANCELLED','DRAFT') AND b.tenant_id = ?";
-    $tra = "FROM order_return_items ri JOIN order_returns r ON r.id = ri.return_id JOIN orders o ON o.id = r.order_id JOIN branches b ON b.id = o.branch_id JOIN products p ON p.id = ri.product_id";
-    $traDk = "WHERE r.created_at >= ? AND r.created_at < ? AND b.tenant_id = ?";
-    $nguon = [
-        "SELECT sri.product_id AS pid, sri.quantity AS nhap, 0 AS xuat FROM stock_receipt_items sri JOIN stock_receipts sr ON sr.id = sri.receipt_id JOIN branches b ON b.id = sr.branch_id
-         WHERE sr.created_at >= ? AND sr.created_at < ? AND b.tenant_id = ?",
-        "SELECT oi.product_id, 0, oi.quantity $ban $banDk AND p.product_type = 'PRODUCT'",
-        "SELECT ci.component_product_id, 0, oi.quantity * ci.quantity $ban JOIN combo_items ci ON ci.combo_product_id = oi.product_id $banDk AND p.product_type = 'COMBO'",
-        "SELECT ri.product_id, ri.quantity, 0 $tra $traDk AND p.product_type = 'PRODUCT'",
-        "SELECT ci.component_product_id, ri.quantity * ci.quantity, 0 $tra JOIN combo_items ci ON ci.combo_product_id = ri.product_id $traDk AND p.product_type = 'COMBO'",
-        "SELECT si.product_id, 0, si.quantity FROM supplier_return_items si JOIN supplier_returns s ON s.id = si.return_id JOIN branches b ON b.id = s.branch_id
-         WHERE s.created_at >= ? AND s.created_at < ? AND b.tenant_id = ?",
-        "SELECT w.product_id, 0, w.quantity FROM stock_write_offs w WHERE w.created_at >= ? AND w.created_at < ? AND w.tenant_id = ?",
-        "SELECT sx.product_id, sx.qty, 0 FROM productions sx WHERE sx.prod_date >= ? AND sx.prod_date < ? AND sx.tenant_id = ?",
-        "SELECT pi.material_id, 0, pi.qty FROM production_items pi JOIN productions sx ON sx.id = pi.production_id WHERE sx.prod_date >= ? AND sx.prod_date < ? AND sx.tenant_id = ?",
-        "SELECT a.product_id, 0, a.qty FROM order_auto_deductions a JOIN orders o ON o.id = a.order_id JOIN branches b ON b.id = a.branch_id
-         WHERE o.created_at >= ? AND o.created_at < ? AND b.tenant_id = ? AND a.restored = 0 AND o.status NOT IN ('CANCELLED','DRAFT')",
-        "SELECT ti.product_id, GREATEST(ti.counted_qty - ti.system_qty, 0), GREATEST(ti.system_qty - ti.counted_qty, 0) FROM stock_take_items ti JOIN stock_takes t ON t.id = ti.take_id
-         JOIN branches b ON b.id = t.branch_id WHERE t.balanced_at >= ? AND t.balanced_at < ? AND b.tenant_id = ? AND t.status = 'BALANCED'",
-    ];
-    $denSau = date('Y-m-d', strtotime($den . ' +1 day'));
-    $kq = $pdo->prepare('SELECT pid, SUM(nhap) AS nhap, SUM(xuat) AS xuat FROM (' . implode("\n UNION ALL ", $nguon) . ') x GROUP BY pid');
-    $kq->execute(array_merge(...array_fill(0, count($nguon), [$tu, $denSau, $tenantId])));
-    $map = [];
-    foreach ($kq->fetchAll() as $r) $map[(int) $r['pid']] = ['nhap' => (float) $r['nhap'], 'xuat' => (float) $r['xuat']];
-    return $map;
 }
 
 // ===== Tai san co dinh, phan bo chi phi tra truoc / doanh thu nhan truoc =====
@@ -1548,10 +1763,16 @@ function phanBoChiPhiNam(PDO $pdo, int $tenantId, string $nam): array
 
 // ===== Nhan su: bao hiem xa hoi, thue TNCN tien luong, nghi phep =====
 // Tham so phap ly (so lieu 2026, giong Ke toan HKD) - ke toan PHAI doi chieu voi van ban hien hanh truoc khi dung that.
-function thamSoLuong(): array
+/**
+ * $ngay: ngay thuoc thang tinh luong. Tu 01/7/2026: luong co so (muc tinh tran dong BHXH, BHYT) 2.530.000 theo ND 161/2026/ND-CP, truoc do 2.340.000;
+ * khau tru 10% voi nguoi khong ky hop dong hoac hop dong duoi 3 thang khi tra tu 5 trieu dong/lan theo ND 253/2026/ND-CP Dieu 50 khoan 2, truoc do tu 2 trieu.
+ */
+function thamSoLuong(?string $ngay = null): array
 {
+    $tuThang7 = ($ngay ?? date('Y-m-d')) >= '2026-07-01';
     return [
-        'luong_co_so' => 2340000, 'luong_toi_thieu_vung' => [1 => 5310000, 2 => 4730000, 3 => 4140000, 4 => 3700000],
+        'khau_tru_10_tu' => $tuThang7 ? 5000000 : 2000000,
+        'luong_co_so' => $tuThang7 ? 2530000 : 2340000, 'luong_toi_thieu_vung' => [1 => 5310000, 2 => 4730000, 3 => 4140000, 4 => 3700000],
         'nld_bhxh' => 0.08, 'nld_bhyt' => 0.015, 'nld_bhtn' => 0.01,
         'dn_bhxh' => 0.175, 'dn_bhyt' => 0.03, 'dn_bhtn' => 0.01,
         'tran_boi_so' => 20, 'giam_tru_ban_than' => 15500000, 'giam_tru_phu_thuoc' => 6200000,
@@ -1560,9 +1781,9 @@ function thamSoLuong(): array
 }
 
 /** Bao hiem phai dong tren luong dong bao hiem: tran BHXH, BHYT = 20 lan luong co so; BHTN = 20 lan luong toi thieu vung. */
-function tinhBaoHiem(float $luongDong, int $vung): array
+function tinhBaoHiem(float $luongDong, int $vung, ?string $ngay = null): array
 {
-    $p = thamSoLuong();
+    $p = thamSoLuong($ngay);
     $xh = min($luongDong, $p['luong_co_so'] * $p['tran_boi_so']);
     $tn = min($luongDong, ($p['luong_toi_thieu_vung'][max(1, min(4, $vung))]) * $p['tran_boi_so']);
     return [

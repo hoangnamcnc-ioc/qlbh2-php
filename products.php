@@ -66,7 +66,7 @@ $categories = $categoriesStmt->fetchAll();
 </form>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="1">
     <thead>
       <tr>
         <th>SKU</th><th>Tên sản phẩm</th><th>Danh mục</th><th>Đơn vị</th>

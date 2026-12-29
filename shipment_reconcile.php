@@ -56,7 +56,7 @@ try {
                 $fee = (float) $ship['shipping_fee'];
                 if ($ship['fee_payer'] === 'CUSTOMER' && $fee > 0) {
                     $fee = min($fee, $collected);
-                    recordCashbookEntry((int) $ship['branch_id'], 'PAYMENT', $fee, 'Phí vận chuyển hãng khấu trừ từ COD đơn ' . $ship['order_code'], $method, $currentUser['id'], $orderId);
+                    recordCashbookEntry((int) $ship['branch_id'], 'PAYMENT', $fee, LY_DO_PHI_COD . ' đơn ' . $ship['order_code'], $method, $currentUser['id'], $orderId, null, 'TRANSPORT');
                 }
             }
         }

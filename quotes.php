@@ -33,7 +33,7 @@ echo thanhTabNghiepVu('don');
   <button class="btn" type="submit">Lọc</button>
 </form>
 <div class="card" style="overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Mã</th><th>Khách hàng</th><th>Ngày lập</th><th>Hiệu lực đến</th><th style="text-align:right;">Tổng tiền</th><th>Trạng thái</th></tr></thead>
     <tbody>
     <?php if (!$rows): ?><tr><td colspan="6" class="muted" style="text-align:center;padding:24px;">Chưa có báo giá nào.</td></tr><?php endif; ?>

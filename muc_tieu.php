@@ -23,20 +23,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $pdo->prepare('INSERT INTO sales_targets (tenant_id, month, amount, note) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE amount = VALUES(amount), note = VALUES(note)')
             ->execute([$tenantId, $m, $amount, mb_substr(post('note'), 0, 255) ?: null]);
-        logActivity('SALES_TARGET', "$m $amount");
+        logActivity('SALES_TARGET', "tháng $m: " . money($amount));
         redirect('muc_tieu.php?thang=' . $m . '&ok=1');
     }
 }
 
 /** Doanh thu thuan cua cua hang trong 1 thang (tru tien hang tra lai). */
-$doanhThuThang = static function (string $m) use ($pdo, $tenantId): float {
-    $st = $pdo->prepare("SELECT COALESCE(SUM(o.total_amount),0) FROM orders o JOIN branches b ON b.id = o.branch_id WHERE b.tenant_id = ? AND DATE_FORMAT(o.created_at,'%Y-%m') = ? AND o.status NOT IN ('CANCELLED','DRAFT')");
-    $st->execute([$tenantId, $m]);
-    $v = (float) $st->fetchColumn();
-    $st = $pdo->prepare("SELECT COALESCE(SUM(r.refund_amount),0) FROM order_returns r JOIN orders o ON o.id = r.order_id JOIN branches b ON b.id = o.branch_id WHERE b.tenant_id = ? AND DATE_FORMAT(r.created_at,'%Y-%m') = ?");
-    $st->execute([$tenantId, $m]);
-    return max(0.0, $v - (float) $st->fetchColumn());
-};
+$doanhThuThang = static fn(string $m): float => max(0.0, doanhThuThuan($pdo, $tenantId, 0, "$m-01 00:00:00", date('Y-m-t 23:59:59', strtotime("$m-01")))['doanh_thu']);
 $tgt = $pdo->prepare('SELECT amount, note FROM sales_targets WHERE tenant_id = ? AND month = ?');
 $tgt->execute([$tenantId, $thang]);
 $tgt = $tgt->fetch();
@@ -91,13 +84,13 @@ echo thanhTabNghiepVu('baocao');
       <?php if ($pct >= 100): ?><div style="margin-top:4px;color:#059669;font-weight:600;">Đã đạt mục tiêu tháng này.</div><?php endif; ?>
     <?php endif; ?>
   <?php else: ?>
-    <div class="muted">Tháng <?= e($thang) ?> chưa đặt mục tiêu. Doanh thu hiện tại: <b><?= money($mtd) ?></b>.</div>
+    <div class="muted">Tháng <?= e(date('m/Y', strtotime("$thang-01"))) ?> chưa đặt mục tiêu. Doanh thu hiện tại: <b><?= money($mtd) ?></b>.</div>
   <?php endif; ?>
 </div>
 
 <form method="post" class="card" style="margin-bottom:16px;max-width:860px;display:flex;gap:10px;align-items:end;flex-wrap:wrap;">
   <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="month" value="<?= e($thang) ?>">
-  <div><label>Mục tiêu tháng <?= e($thang) ?></label><input class="input" type="number" name="amount" min="1" step="1" value="<?= $target > 0 ? e((string) (int) $target) : '' ?>" required></div>
+  <div><label>Mục tiêu tháng <?= e(date('m/Y', strtotime("$thang-01"))) ?></label><input class="input" type="number" name="amount" min="1" step="1" value="<?= $target > 0 ? e((string) (int) $target) : '' ?>" required></div>
   <div style="flex:1;min-width:200px;"><label>Ghi chú</label><input class="input" name="note" value="<?= e($tgt['note'] ?? '') ?>"></div>
   <button class="btn" type="submit" name="action" value="save">Lưu mục tiêu</button>
   <?php if ($target > 0): ?><button class="btn btn-secondary" type="submit" name="action" value="clear" onclick="return confirm('Xóa mục tiêu tháng này?');">Xóa</button><?php endif; ?>
@@ -109,7 +102,7 @@ echo thanhTabNghiepVu('baocao');
     <thead><tr><th>Tháng</th><th style="text-align:right;">Doanh thu</th><th style="text-align:right;">Mục tiêu</th><th style="text-align:right;">Đạt</th></tr></thead>
     <tbody>
       <?php foreach (array_reverse($hist) as $h): $p = $h['tgt'] > 0 ? $h['rev'] / $h['tgt'] * 100 : null; ?>
-        <tr><td><a href="muc_tieu.php?thang=<?= e($h['m']) ?>"><?= e($h['m']) ?></a></td><td style="text-align:right;"><?= money($h['rev']) ?></td>
+        <tr><td><a href="muc_tieu.php?thang=<?= e($h['m']) ?>"><?= e(date('m/Y', strtotime($h['m'] . '-01'))) ?></a></td><td style="text-align:right;"><?= money($h['rev']) ?></td>
           <td style="text-align:right;"><?= $h['tgt'] > 0 ? money($h['tgt']) : '<span class="muted">—</span>' ?></td>
           <td style="text-align:right;font-weight:600;color:<?= $p === null ? '#64748b' : ($p >= 100 ? '#059669' : '#dc2626') ?>;"><?= $p === null ? '—' : round($p) . '%' ?></td></tr>
       <?php endforeach; ?>

@@ -24,7 +24,7 @@ $cards = $cardsStmt->fetchAll();
 <?php if ($created): ?><div class="alert alert-success">Đã tạo phiếu bảo hành <?= e($created) ?> thành công.</div><?php endif; ?>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Mã phiếu</th><th>Sản phẩm</th><th>Khách hàng</th><th>Chính sách</th><th>Từ ngày</th><th>Đến ngày</th></tr></thead>
     <tbody>
       <?php if (!$cards): ?>

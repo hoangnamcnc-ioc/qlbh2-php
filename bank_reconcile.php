@@ -113,7 +113,7 @@ require_once __DIR__ . '/inc_header.php';
 
 <h2 style="font-size:16px;margin:0 0 8px;">Giao dịch ngân hàng gần đây <?php if ($unmatched): ?><span style="color:#dc2626;font-weight:600;">· <?= (int) $unmatched ?> chưa khớp</span><?php endif; ?></h2>
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="2">
     <thead><tr><th>Thời gian</th><th class="text-right">Số tiền</th><th>Nội dung</th><th>Trạng thái</th><th>Xử lý</th></tr></thead>
     <tbody>
       <?php if (!$txs): ?><tr><td colspan="5" class="text-center muted" style="padding:22px;">Chưa nhận giao dịch nào. Sau khi kết nối, các khoản tiền vào tài khoản sẽ hiện ở đây.</td></tr><?php endif; ?>

@@ -161,7 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // Ton kho dau ky (chi khi file co cot Ton kho): ghi vao chi nhanh cua nguoi nhap neu mat hang CHUA co dong ton o chi nhanh do -
                 // khong ghi de so ton dang co.
                 if ($stockQty !== null || $minStockImp !== null) {
-                    $targetBranch = (int) ($currentUser['branch_id'] ?: ($branches0 ??= (int) $pdo->query('SELECT id FROM branches WHERE tenant_id = ' . (int) $tenantId . ' ORDER BY id LIMIT 1')->fetchColumn()));
+                    $targetBranch = $cnTonDau ??= chiNhanhTonDau($currentUser);
                     if ($targetBranch) {
                         $has = $pdo->prepare('SELECT id FROM inventory WHERE branch_id = ? AND product_id = ? AND variant_id IS NULL');
                         $has->execute([$targetBranch, $productIdImp]);
@@ -174,6 +174,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
+            capNhatGiaVonCombo($pdo);
             $pdo->commit();
             } catch (Throwable $ex) {
                 if ($pdo->inTransaction()) $pdo->rollBack();
@@ -223,7 +224,7 @@ require_once __DIR__ . '/inc_header.php';
       Tải lên file <b>Excel (.xlsx)</b>. Dòng đầu tiên phải là <b>dòng tiêu đề ghi tên cột</b> —
       thứ tự các cột thế nào cũng được, hệ thống tự nhận theo tên cột.
     </p>
-    <table class="data-table" style="margin-bottom:14px;">
+    <table class="bang-gon data-table" style="margin-bottom:14px;">
       <thead><tr><th>Cột</th><th>Bắt buộc</th><th>Tên cột chấp nhận</th></tr></thead>
       <tbody>
         <?php foreach (PRODUCT_IMPORT_SPEC as $def): ?>
@@ -238,7 +239,7 @@ require_once __DIR__ . '/inc_header.php';
     <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:13px;">
       <b>Đang dùng KiotViet, Sapo hoặc phần mềm khác?</b> Xuất danh sách hàng hóa ra Excel (.xlsx) từ phần mềm cũ rồi tải lên đây — hệ thống tự nhận
       các cột <i>Mã hàng, Tên hàng, Mã vạch, Nhóm hàng (3 cấp, tự tạo nhóm cha–con), Thương hiệu, Giá vốn, Giá bán, Tồn kho, Tồn nhỏ nhất, ĐVT, Đang kinh doanh</i>
-      (số kiểu 1.200.000 hoặc 1,200,000 đều được). Tồn kho chỉ ghi cho hàng chưa có tồn ở chi nhánh của bạn, không đè số đang có. Nhớ xem trước kết quả rồi mới xác nhận.
+      (số kiểu 1.200.000 hoặc 1,200,000 đều được). Tồn kho chỉ ghi cho hàng chưa có tồn ở <?= ($cnNhieu = tenChiNhanhNeuNhieu()) ? 'chi nhánh <b>' . e($cnNhieu[chiNhanhTonDau($currentUser)] ?? '') . '</b>' : 'kho' ?>, không đè số đang có. Nhớ xem trước kết quả rồi mới xác nhận.
     </div>
     <p class="muted" style="margin:0 0 14px;font-size:13px;">
       Sản phẩm trùng mã hàng sẽ được cập nhật. Nếu file không có cột mã hàng, hệ thống <b>tự sinh mã</b>.

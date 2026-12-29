@@ -23,6 +23,7 @@ $brands = $brandsStmt->fetchAll();
 $priceListsStmt = $pdo->prepare('SELECT * FROM price_lists WHERE tenant_id = ? ORDER BY name');
 $priceListsStmt->execute([$tenantId]);
 $priceLists = $priceListsStmt->fetchAll();
+$tenBangGia = array_column($priceLists, 'name', 'id');
 $taxRatesStmt = $pdo->prepare("SELECT * FROM tax_rates WHERE is_active = 1 AND type = 'OUTPUT' AND tenant_id = ? ORDER BY rate_percent");
 $taxRatesStmt->execute([$tenantId]);
 $taxRates = $taxRatesStmt->fetchAll();
@@ -132,6 +133,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare(
                     'UPDATE products SET name=?, barcode=?, unit=?, pack_unit=?, pack_size=?, cost_price=?, sell_price=?, is_active=?, category_id=?, brand_id=?, tags=?, product_type=?, weight_grams=?, tax_rate_id=?, has_warranty=?, warranty_policy_id=? WHERE id=? AND tenant_id=?'
                 )->execute([$name, $barcode, $unit, $packUnit, $packSize, $costPrice, $sellPrice, $isActive, $categoryId, $brandId, $tags, $productType, $weightGrams, $taxRateId, $hasWarranty, $warrantyPolicyId, $id, $tenantId]);
+                capNhatGiaVonCombo($pdo, $id);
+                $doiGia = [['giá bán', (float) $product['sell_price'], $sellPrice]];
+                if ($productType !== 'COMBO') {   // gia von combo tu tinh theo thanh phan
+                    $doiGia[] = ['giá vốn', (float) $product['cost_price'], $costPrice];
+                    if (round((float) $product['cost_price']) !== round($costPrice)) {
+                        $pdo->prepare('INSERT INTO price_adjustments (product_id, variant_id, old_cost_price, new_cost_price, reason, created_by_id) VALUES (?,NULL,?,?,?,?)')
+                            ->execute([$id, $product['cost_price'], $costPrice, 'Sửa ở trang sản phẩm', $currentUser['id']]);
+                    }
+                }
 
                 foreach ($_POST['price_list_id'] ?? [] as $plId => $price) {
                     $plId = (int) $plId;
@@ -139,6 +149,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         continue;
                     }
                     $price = $price === '' ? null : max(0.0, (float) $price);
+                    $doiGia[] = ['bảng giá ' . $tenBangGia[$plId], isset($productPrices[$plId]) ? (float) $productPrices[$plId]['price'] : null, $price];
                     if ($price === null) {
                         $pdo->prepare('DELETE FROM product_prices WHERE product_id = ? AND price_list_id = ? AND variant_id IS NULL')->execute([$id, $plId]);
                     } else {
@@ -152,6 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
                     }
                 }
+                ghiDoiGia($product['sku'] . ' ' . $name, $doiGia, (int) $product['is_active'] === $isActive ? '' : ($isActive ? 'bán lại' : 'ngừng bán'));
             } else {
                 $check = $pdo->prepare('SELECT id FROM products WHERE sku = ? AND tenant_id = ?');
                 $check->execute([$sku, $tenantId]);
@@ -167,10 +179,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($productType === 'PRODUCT') {
                     $initialQty = postQty('initial_qty');
                     $minStock = postInt('min_stock');
-                    // Gán tồn kho ban đầu vào chi nhánh của người tạo; nếu tài khoản chưa gán
-                    // chi nhánh (vd admin tổng) thì dùng chi nhánh đầu tiên trong hệ thống.
-                    $targetBranchId = $currentUser['branch_id'] ?: ($branches[0]['id'] ?? null);
-                    if ($targetBranchId) {
+                    if ($targetBranchId = chiNhanhTonDau($currentUser)) {
                         $pdo->prepare('INSERT INTO inventory (branch_id, product_id, quantity, min_stock) VALUES (?,?,?,?)')
                             ->execute([$targetBranchId, $id, $initialQty, $minStock]);
                     }
@@ -192,6 +201,12 @@ if (isset($_GET['saved'])) {
     $success = 'Đã lưu thành công';
 }
 $variantError = $_GET['variant_error'] ?? null;
+$bienTheBan = array_filter($variants, static fn(array $v): bool => (bool) $v['is_active']);
+$btNhap = ($_SESSION['bien_the_nhap_do']['id'] ?? 0) === $id && $id ? $_SESSION['bien_the_nhap_do'] : [];
+unset($_SESSION['bien_the_nhap_do']);
+
+$cnNhieu = tenChiNhanhNeuNhieu();
+$cnTonDau = $cnNhieu ? ' tại ' . e($cnNhieu[chiNhanhTonDau($currentUser)] ?? '') : '';
 
 // Bien lai gop trung binh cua cua hang (de goi y gia ban khi nhap gia von)
 $avgMarginStmt = $pdo->prepare("SELECT AVG((sell_price - cost_price) / sell_price) FROM products WHERE tenant_id = ? AND is_active = 1 AND product_type = 'PRODUCT' AND cost_price > 0 AND sell_price > cost_price");
@@ -227,21 +242,21 @@ require_once __DIR__ . '/inc_header.php';
   <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
     <?php foreach ($images as $img): ?>
       <div style="position:relative;width:90px;">
-        <img src="uploads/products/<?= e($img['filename']) ?>" style="width:90px;height:90px;object-fit:cover;border-radius:6px;border:1px solid #e2e8f0;">
+        <img src="uploads/products/<?= e($img['filename']) ?>" alt="" style="width:90px;height:90px;object-fit:cover;border-radius:6px;border:1px solid #e2e8f0;">
         <form method="post" action="product_image_delete.php" style="position:absolute;top:2px;right:2px;" onsubmit="return confirm('Xóa ảnh này?')">
           <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
           <input type="hidden" name="image_id" value="<?= (int) $img['id'] ?>">
           <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">
-          <button type="submit" style="background:#dc2626;color:#fff;border:none;border-radius:50%;width:20px;height:20px;font-size:12px;cursor:pointer;line-height:1;">×</button>
+          <button type="submit" title="Xóa ảnh này" aria-label="Xóa ảnh này" style="background:#dc2626;color:#fff;border:none;border-radius:50%;width:28px;height:28px;font-size:16px;cursor:pointer;line-height:1;padding:0;">×</button>
         </form>
       </div>
     <?php endforeach; ?>
     <?php if (!$images): ?><p class="muted" style="font-size:13px;margin:0;">Chưa có ảnh nào.</p><?php endif; ?>
   </div>
-  <form method="post" action="product_image_upload.php" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:center;">
+  <form method="post" action="product_image_upload.php" enctype="multipart/form-data" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
     <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
     <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">
-    <input type="file" name="image" accept="image/jpeg,image/png,image/webp" required>
+    <input type="file" name="image" accept="image/jpeg,image/png,image/webp" aria-label="Chọn ảnh sản phẩm" required style="max-width:100%;">
     <button type="submit" class="btn btn-secondary">Tải ảnh lên</button>
   </form>
 </div>
@@ -290,7 +305,7 @@ require_once __DIR__ . '/inc_header.php';
       </div>
       <div class="field">
         <label for="f-pack-size">1 <?= e($product['pack_unit'] ?? 'đơn vị lớn') ?> = ? <?= e($product['unit'] ?? 'đơn vị lẻ') ?></label>
-        <input id="f-pack-size" class="input" type="number" min="1" step="1" name="pack_size" value="<?= e((string) ($product['pack_size'] ?? 1)) ?>">
+        <input id="f-pack-size" class="input" type="number" min="1" step="1" name="pack_size" value="<?= fmtQty($product['pack_size'] ?? 1) ?>">
       </div>
     </div>
 
@@ -333,11 +348,13 @@ require_once __DIR__ . '/inc_header.php';
     <div class="grid-2">
       <div class="field">
         <label for="f-cost-price">Giá vốn</label>
-        <input id="f-cost-price" class="input" type="number" min="0" name="cost_price" value="<?= e((string) ($product['cost_price'] ?? '0')) ?>">
+        <?php $vonCombo = $comboItems ? giaVonCombo($pdo, (int) $product['id']) : null; ?>
+        <input id="f-cost-price" class="input" type="number" min="0" name="cost_price" value="<?= fmtQty($vonCombo ?? $product['cost_price'] ?? 0) ?>"<?= $vonCombo !== null ? ' readonly' : '' ?>>
+        <?php if ($vonCombo !== null): ?><div class="muted" style="font-size:12px;margin-top:3px;">Tự cộng từ giá vốn các sản phẩm thành phần bên dưới.</div><?php endif; ?>
       </div>
       <div class="field">
         <label for="f-sell-price">Giá bán</label>
-        <input id="f-sell-price" class="input" type="number" min="0" name="sell_price" value="<?= e((string) ($product['sell_price'] ?? '0')) ?>">
+        <input id="f-sell-price" class="input" type="number" min="0" name="sell_price" value="<?= fmtQty($product['sell_price'] ?? 0) ?>">
         <div id="price-hint" style="font-size:12px;margin-top:3px;"></div>
       </div>
     </div>
@@ -352,7 +369,7 @@ require_once __DIR__ . '/inc_header.php';
         <select id="f-tax-rate" class="input" name="tax_rate_id">
           <option value="">— Không áp dụng —</option>
           <?php foreach ($taxRates as $t): ?>
-            <option value="<?= (int) $t['id'] ?>" <?= ($product['tax_rate_id'] ?? null) == $t['id'] ? 'selected' : '' ?>><?= e($t['name']) ?> (<?= number_format((float) $t['rate_percent'], 1) ?>%)</option>
+            <option value="<?= (int) $t['id'] ?>" <?= ($product['tax_rate_id'] ?? null) == $t['id'] ? 'selected' : '' ?>><?= e($t['name']) ?> (<?= soVn((float) $t['rate_percent'], 1) ?>%)</option>
           <?php endforeach; ?>
         </select>
       </div>
@@ -394,7 +411,7 @@ require_once __DIR__ . '/inc_header.php';
     <?php if (!$product): ?>
       <div class="grid-2">
         <div class="field">
-          <label for="f-initial-qty">Tồn kho ban đầu</label>
+          <label for="f-initial-qty">Tồn kho ban đầu<?= $cnTonDau ?></label>
           <input id="f-initial-qty" class="input" type="number" min="0" step="0.001" name="initial_qty" value="0">
         </div>
         <div class="field">
@@ -412,8 +429,9 @@ require_once __DIR__ . '/inc_header.php';
   </form>
 </div>
 
-<?php if ($product && !$variants && $product['product_type'] === 'PRODUCT'): ?>
-<h2 style="font-size:18px;font-weight:600;margin:32px 0 12px;">Tồn kho theo chi nhánh</h2>
+<?php if ($product && !$bienTheBan && $product['product_type'] === 'PRODUCT'): ?>
+<h2 style="font-size:18px;font-weight:600;margin:32px 0 4px;">Tồn kho theo chi nhánh</h2>
+<p class="muted" style="font-size:13px;margin:0 0 12px;">Mua thêm hàng thì lập <a href="stock_receipt_form.php">phiếu nhập</a>. Sửa số tồn ở đây sẽ tự lập phiếu kiểm hàng cho phần chênh lệch.</p>
 <div class="card" style="max-width:640px;padding:0;">
   <?php foreach ($branches as $b): ?>
     <?php $inv = $inventories[$b['id']] ?? ['quantity' => 0, 'min_stock' => 0, 'max_stock' => null, 'storage_location' => '']; ?>
@@ -447,41 +465,66 @@ require_once __DIR__ . '/inc_header.php';
 <?php endif; ?>
 
 <?php if ($product && $product['product_type'] === 'PRODUCT'): ?>
-<h2 style="font-size:18px;font-weight:600;margin:32px 0 12px;">Biến thể sản phẩm (màu/size)</h2>
+<h2 id="bien-the" style="font-size:18px;font-weight:600;margin:32px 0 12px;">Biến thể sản phẩm (màu/size)</h2>
 <?php if ($variantError): ?><div class="alert alert-error" style="max-width:640px;"><?= e($variantError) ?></div><?php endif; ?>
 
 <?php if ($variants): ?>
   <div class="muted" style="max-width:640px;margin-bottom:12px;font-size:13px;">
-    Sản phẩm này bán theo biến thể — mỗi biến thể có giá và tồn kho riêng theo từng chi nhánh.
+    <?= $bienTheBan ? 'Sản phẩm này bán theo biến thể — mỗi biến thể có giá và tồn kho riêng theo từng chi nhánh.' : 'Các biến thể đều đã ẩn nên sản phẩm này đang bán như hàng không có biến thể.' ?>
   </div>
+  <?php foreach ($bienTheBan ? $branches : [] as $b): $chung = (float) ($inventories[$b['id']]['quantity'] ?? 0); if ($chung <= 0) continue; ?>
+    <form method="post" action="variant_update.php" class="card" style="max-width:640px;margin-bottom:12px;border-color:#f59e0b;background:#fffbeb;">
+      <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="split">
+      <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>"><input type="hidden" name="branch_id" value="<?= (int) $b['id'] ?>">
+      <div style="font-size:14px;margin-bottom:10px;"><b><?= e($b['name']) ?></b> còn <b><?= fmtQty($chung) ?> <?= e($product['unit']) ?></b> chưa chia theo biến thể nên chưa bán được. Chọn biến thể nhận số hàng này:</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <input class="input" type="number" name="quantity" min="0.001" max="<?= fmtQty($chung) ?>" step="0.001" value="<?= fmtQty($chung) ?>" required style="width:110px;" aria-label="Số lượng chuyển">
+        <select class="input" name="variant_id" required style="width:auto;min-width:160px;flex:1;" aria-label="Biến thể nhận hàng"><option value="">— Biến thể —</option><?php foreach ($bienTheBan as $v): ?><option value="<?= (int) $v['id'] ?>"><?= e($v['name']) ?></option><?php endforeach; ?></select>
+        <button type="submit" class="btn">Chuyển</button>
+      </div>
+    </form>
+  <?php endforeach; ?>
   <?php foreach ($variants as $v): ?>
     <div class="card" style="max-width:640px;margin-bottom:12px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
         <div>
           <b><?= e($v['name']) ?></b>
           <span class="muted" style="font-family:monospace;font-size:12px;"> (<?= e($v['sku']) ?>)</span>
           <?php if (!$v['is_active']): ?><span class="badge badge-gray">Đã ẩn</span><?php endif; ?>
         </div>
         <div style="display:flex;align-items:center;gap:12px;">
-          <span class="muted" style="font-size:13px;">Giá bán: <?= money($v['sell_price']) ?></span>
+          <span class="muted" style="font-size:13px;white-space:nowrap;">Giá vốn: <?= money($v['cost_price']) ?></span>
           <?php if ($v['is_active']): ?>
-            <form method="post" action="variant_delete.php" onsubmit="return confirm('Ẩn biến thể này?');">
+            <?php $conTon = array_sum(array_column($variantInventories[$v['id']] ?? [], 'quantity')); ?>
+            <form method="post" action="variant_delete.php" onsubmit="return confirm('<?= abs($conTon) > 0.0005 ? 'Biến thể này còn tồn ' . fmtQty($conTon) . '. Ẩn đi thì không bán được số hàng đó nữa (vẫn nằm trong giá trị tồn kho). Vẫn ẩn?' : 'Bỏ biến thể này? Biến thể đã có mua bán thì được ẩn đi, có thể bán lại sau.' ?>');">
               <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
               <input type="hidden" name="variant_id" value="<?= (int) $v['id'] ?>">
               <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">
               <button type="submit" class="btn btn-danger" style="padding:4px 10px;font-size:12px;">Xóa</button>
             </form>
+          <?php else: ?>
+            <form method="post" action="variant_update.php">
+              <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="show">
+              <input type="hidden" name="variant_id" value="<?= (int) $v['id'] ?>"><input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">
+              <button type="submit" class="btn btn-secondary" style="padding:4px 10px;font-size:12px;white-space:nowrap;">Bán lại</button>
+            </form>
           <?php endif; ?>
         </div>
       </div>
-      <form method="post" action="variant_update.php" style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+      <form method="post" action="variant_update.php" style="display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
         <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
         <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">
         <input type="hidden" name="variant_id" value="<?= (int) $v['id'] ?>">
-        <label class="muted" style="font-size:12px;">Mã barcode:
-          <input type="text" name="barcode" value="<?= e($v['barcode'] ?? '') ?>" placeholder="quét/nhập mã vạch riêng" style="width:160px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;">
+        <label class="muted" style="font-size:12px;">Tên<br>
+          <input type="text" name="name" required maxlength="255" value="<?= e($v['name']) ?>" style="width:140px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;">
         </label>
-        <button type="submit" class="btn btn-secondary" style="padding:4px 10px;font-size:12px;">Lưu barcode</button>
+        <label class="muted" style="font-size:12px;">Giá bán<br>
+          <input type="number" min="0" name="sell_price" required value="<?= (int) round((float) $v['sell_price']) ?>" style="width:110px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;">
+        </label>
+        <label class="muted" style="font-size:12px;">Mã vạch riêng<br>
+          <input type="text" name="barcode" value="<?= e($v['barcode'] ?? '') ?>" placeholder="quét hoặc nhập" style="width:150px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;">
+        </label>
+        <button type="submit" class="btn btn-secondary" style="padding:6px 12px;font-size:12px;">Lưu</button>
       </form>
       <?php foreach ($branches as $b): ?>
         <?php $inv = $variantInventories[$v['id']][$b['id']] ?? ['quantity' => 0, 'min_stock' => 0]; ?>
@@ -516,15 +559,15 @@ require_once __DIR__ . '/inc_header.php';
     <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
     <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">
     <div class="grid-2">
-      <div class="field"><label for="v-sku">Mã SKU biến thể *</label><input id="v-sku" class="input" name="sku" required placeholder="vd: <?= e($product['sku']) ?>-DO-L"></div>
-      <div class="field"><label for="v-name">Tên biến thể *</label><input id="v-name" class="input" name="name" required placeholder="vd: Đỏ - L"></div>
+      <div class="field"><label for="v-sku">Mã SKU biến thể *</label><input id="v-sku" class="input" name="sku" required value="<?= e($btNhap['sku'] ?? '') ?>" placeholder="vd: <?= e($product['sku']) ?>-DO-L"></div>
+      <div class="field"><label for="v-name">Tên biến thể *</label><input id="v-name" class="input" name="name" required value="<?= e($btNhap['name'] ?? '') ?>" placeholder="vd: Đỏ - L"></div>
     </div>
-    <div class="field"><label for="v-barcode">Mã barcode riêng (nếu khác SKU)</label><input id="v-barcode" class="input" name="barcode" placeholder="quét/nhập mã vạch in trên sản phẩm"></div>
+    <div class="field"><label for="v-barcode">Mã barcode riêng (nếu khác SKU)</label><input id="v-barcode" class="input" name="barcode" value="<?= e($btNhap['barcode'] ?? '') ?>" placeholder="quét/nhập mã vạch in trên sản phẩm"></div>
     <div class="grid-2">
-      <div class="field"><label for="v-cost-price">Giá vốn</label><input id="v-cost-price" class="input" type="number" min="0" name="cost_price" value="0"></div>
-      <div class="field"><label for="v-sell-price">Giá bán</label><input id="v-sell-price" class="input" type="number" min="0" name="sell_price" value="0"></div>
+      <div class="field"><label for="v-cost-price">Giá vốn</label><input id="v-cost-price" class="input" type="number" min="0" name="cost_price" value="<?= (int) round($btNhap['cost_price'] ?? $product['cost_price']) ?>"></div>
+      <div class="field"><label for="v-sell-price">Giá bán</label><input id="v-sell-price" class="input" type="number" min="0" name="sell_price" value="<?= (int) round($btNhap['sell_price'] ?? $product['sell_price']) ?>"></div>
     </div>
-    <div class="field"><label for="v-initial-qty">Tồn kho ban đầu</label><input id="v-initial-qty" class="input" type="number" min="0" step="0.001" name="initial_qty" value="0" style="max-width:200px;"></div>
+    <div class="field"><label for="v-initial-qty">Tồn kho ban đầu<?= $cnTonDau ?></label><input id="v-initial-qty" class="input" type="number" min="0" step="0.001" name="initial_qty" value="<?= fmtQty($btNhap['initial_qty'] ?? 0) ?>" style="max-width:200px;"><?php if (!$bienTheBan && array_sum(array_column($inventories, 'quantity')) > 0): ?><div class="muted" style="font-size:12px;margin-top:4px;">Chỉ nhập hàng chưa tính trong số tồn hiện có. Số đang tồn sẽ được hỏi chia cho biến thể nào ngay sau khi thêm.</div><?php endif; ?></div>
     <button type="submit" class="btn">Thêm biến thể</button>
   </form>
 </div>

@@ -31,53 +31,17 @@ if ($branchId) {
     $branchParam = [$tenantId];
 }
 
-$revenueToday = $pdo->prepare(
-    "SELECT COALESCE(SUM(total_amount),0) AS total FROM orders o WHERE created_at >= ? AND status NOT IN ('CANCELLED','DRAFT')$branchWhere"
-);
-$revenueToday->execute([$today, ...$branchParam]);
-$revenueToday = (float) $revenueToday->fetch()['total'];
-// Doanh thu thuan: tru tien hang bi tra lai phat sinh trong ngay
-$retToday = $pdo->prepare("SELECT COALESCE(SUM(r.refund_amount),0) FROM order_returns r JOIN orders o ON o.id = r.order_id WHERE r.created_at >= ?$branchWhere");
-$retToday->execute([$today, ...$branchParam]);
-$revenueToday -= (float) $retToday->fetchColumn();
-
 // ---- Chi so cho chu quan / quan ly: lai gop hom nay, so voi cung ngay tuan truoc, tien trong so quy ----
 $showFinance = isManagerTier();
-$profitToday = 0.0;
+$soHomNay = ($showFinance ? 'laiGopTrongKy' : 'doanhThuThuan')($pdo, $tenantId, (int) $branchId, $today, date('Y-m-d 23:59:59'));
+$revenueToday = $soHomNay['doanh_thu'];
+$profitToday = $soHomNay['lai'] ?? 0.0;
 $revenueLastWeek = 0.0;
 $cashOnHand = 0.0;
 $otherMoney = 0.0;
 if ($showFinance) {
-    $startToday = $today;
-    $dayLastWeek = date('Y-m-d', strtotime('-7 days'));
-    $startLW = $dayLastWeek . ' 00:00:00';
-    $endLW = $dayLastWeek . ' 23:59:59';
-    $cogs = static function (string $from, ?string $to) use ($pdo, $branchWhere, $branchParam): float {
-        $sql = "SELECT COALESCE(SUM(oi.quantity * COALESCE(oi.cost_price, p.cost_price)),0)
-                FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN products p ON p.id = oi.product_id
-                WHERE o.created_at >= ?" . ($to ? ' AND o.created_at <= ?' : '') . " AND o.status NOT IN ('CANCELLED','DRAFT')$branchWhere";
-        $st = $pdo->prepare($sql);
-        $st->execute($to ? [$from, $to, ...$branchParam] : [$from, ...$branchParam]);
-        return (float) $st->fetchColumn();
-    };
-    $retCogs = static function (string $from, ?string $to) use ($pdo, $branchWhere, $branchParam): float {
-        $sql = "SELECT COALESCE(SUM(ri.quantity * COALESCE(oi.cost_price, p.cost_price)),0)
-                FROM order_return_items ri JOIN order_returns r ON r.id = ri.return_id JOIN order_items oi ON oi.id = ri.order_item_id
-                JOIN orders o ON o.id = r.order_id JOIN products p ON p.id = oi.product_id
-                WHERE r.created_at >= ?" . ($to ? ' AND r.created_at <= ?' : '') . $branchWhere;
-        $st = $pdo->prepare($sql);
-        $st->execute($to ? [$from, $to, ...$branchParam] : [$from, ...$branchParam]);
-        return (float) $st->fetchColumn();
-    };
-    $profitToday = $revenueToday - ($cogs($startToday, null) - $retCogs($startToday, null));
-
-    $lw = $pdo->prepare("SELECT COALESCE(SUM(total_amount),0) FROM orders o WHERE created_at BETWEEN ? AND ? AND status NOT IN ('CANCELLED','DRAFT')$branchWhere");
-    $lw->execute([$startLW, $endLW, ...$branchParam]);
-    $revenueLastWeek = (float) $lw->fetchColumn();
-    $lwRet = $pdo->prepare("SELECT COALESCE(SUM(r.refund_amount),0) FROM order_returns r JOIN orders o ON o.id = r.order_id WHERE r.created_at BETWEEN ? AND ?$branchWhere");
-    $lwRet->execute([$startLW, $endLW, ...$branchParam]);
-    $revenueLastWeek -= (float) $lwRet->fetchColumn();
-
+    // So voi dung gio nay tuan truoc: so voi ca ngay thi buoi sang nao cung hien giam gan 100%.
+    $revenueLastWeek = doanhThuThuan($pdo, $tenantId, (int) $branchId, date('Y-m-d 00:00:00', strtotime('-7 days')), date('Y-m-d H:i:s', strtotime('-7 days')))['doanh_thu'];
     $cbWhere = str_replace('o.branch_id', 'ce.branch_id', $branchWhere);
     $money = $pdo->prepare("SELECT ce.payment_method, COALESCE(SUM(CASE WHEN ce.type='RECEIPT' THEN ce.amount ELSE -ce.amount END),0) AS n FROM cashbook_entries ce WHERE 1=1$cbWhere GROUP BY ce.payment_method");
     $money->execute($branchParam);
@@ -110,7 +74,7 @@ if ($branchId) {
 $stockStmt = $pdo->prepare("SELECT COALESCE(SUM(i.quantity),0) AS qty, COALESCE(SUM(i.quantity * COALESCE(v.cost_price, p.cost_price)),0) AS val FROM inventory i JOIN products p ON p.id = i.product_id LEFT JOIN product_variants v ON v.id = i.variant_id$stockWhere");
 $stockStmt->execute($stockParam);
 $stockRow = $stockStmt->fetch();
-$totalStock = fmtQty($stockRow['qty']);
+$totalStock = soVn($stockRow['qty'], 3);
 $totalStockValue = (float) $stockRow['val'];
 
 // Doanh thu 7 ngày qua (theo ngày) để vẽ biểu đồ
@@ -160,15 +124,10 @@ $awaitingPayment = (int) $awaitingPaymentStmt->fetch()['c'];
 
 // Top sản phẩm bán chạy 7 ngày qua (theo doanh thu)
 $topProductsStmt = $pdo->prepare(
-    "SELECT p.name, SUM(oi.quantity) AS qty, SUM(oi.line_total) AS revenue
-     FROM order_items oi
-     JOIN orders o ON o.id = oi.order_id
-     JOIN products p ON p.id = oi.product_id
-     WHERE o.created_at >= ? AND o.status NOT IN ('CANCELLED','DRAFT')$branchWhere
-     GROUP BY oi.product_id, p.name
-     ORDER BY revenue DESC LIMIT 5"
+    'SELECT p.name, SUM(h.sl) AS qty, SUM(h.tien) AS revenue FROM ' . sqlHangBanThuan($branchWhere) . ' h JOIN products p ON p.id = h.product_id
+     GROUP BY h.product_id, p.name HAVING qty > 0 ORDER BY revenue DESC LIMIT 5'
 );
-$topProductsStmt->execute([$from7, ...$branchParam]);
+$topProductsStmt->execute([$from7, date('Y-m-d 23:59:59'), ...$branchParam, $from7, date('Y-m-d 23:59:59'), ...$branchParam]);
 $topProducts = $topProductsStmt->fetchAll();
 
 // Sản phẩm dưới định mức
@@ -287,9 +246,9 @@ if (hasRole('ADMIN', 'MANAGER')) {
     <div style="font-size:24px;font-weight:700;color:#2563eb;"><?= money($revenueToday) ?></div>
     <?php if ($showFinance): ?>
       <?php if ($revenueLastWeek > 0): $pct = ($revenueToday - $revenueLastWeek) / $revenueLastWeek * 100; ?>
-        <div style="font-size:12px;color:<?= $pct >= 0 ? '#059669' : '#dc2626' ?>;"><?= $pct >= 0 ? '▲' : '▼' ?> <?= number_format(abs($pct), 1, ',', '.') ?>% so với cùng ngày tuần trước (<?= money($revenueLastWeek) ?>)</div>
+        <div style="font-size:12px;color:<?= $pct >= 0 ? '#059669' : '#dc2626' ?>;"><?= $pct >= 0 ? '▲' : '▼' ?> <?= number_format(abs($pct), 1, ',', '.') ?>% so với giờ này tuần trước (<?= money($revenueLastWeek) ?>)</div>
       <?php else: ?>
-        <div class="muted" style="font-size:12px;">Cùng ngày tuần trước: <?= money($revenueLastWeek) ?></div>
+        <div class="muted" style="font-size:12px;">Giờ này tuần trước: <?= money($revenueLastWeek) ?></div>
       <?php endif; ?>
     <?php endif; ?>
   </div>
@@ -354,7 +313,7 @@ if (hasRole('ADMIN', 'MANAGER')) {
     <div style="display:flex;align-items:flex-end;gap:12px;height:140px;">
       <?php foreach ($chartDays as $d => $rev): $h = max(4, (int) round($rev / $maxRevenue * 120)); ?>
         <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;">
-          <div class="muted" style="font-size:11px;margin-bottom:4px;"><?= $rev > 0 ? number_format($rev / 1000, 0) . 'k' : '' ?></div>
+          <div class="muted" style="font-size:11px;margin-bottom:4px;"><?= $rev <= 0 ? '' : ($rev >= 1e6 ? soVn($rev / 1e6, $rev >= 1e7 ? 0 : 1) . ' tr' : number_format($rev / 1000, 0, ',', '.') . 'k') ?></div>
           <div style="width:100%;max-width:36px;background:#2563eb;border-radius:4px 4px 0 0;height:<?= $h ?>px;" title="<?= money($rev) ?>"></div>
           <div class="muted" style="font-size:11px;margin-top:4px;"><?= date('d/m', strtotime($d)) ?></div>
         </div>
@@ -382,12 +341,7 @@ if (hasRole('ADMIN', 'MANAGER')) {
     $mTgt->execute([$tenantId, date('Y-m')]);
     $mTgt = (float) ($mTgt->fetchColumn() ?: 0);
     if ($mTgt > 0) {
-        $mRev = $pdo->prepare("SELECT COALESCE(SUM(o.total_amount),0) FROM orders o JOIN branches b ON b.id = o.branch_id WHERE b.tenant_id = ? AND DATE_FORMAT(o.created_at,'%Y-%m') = ? AND o.status NOT IN ('CANCELLED','DRAFT')");
-        $mRev->execute([$tenantId, date('Y-m')]);
-        $mRev = (float) $mRev->fetchColumn();
-        $mRet = $pdo->prepare("SELECT COALESCE(SUM(r.refund_amount),0) FROM order_returns r JOIN orders o ON o.id = r.order_id JOIN branches b ON b.id = o.branch_id WHERE b.tenant_id = ? AND DATE_FORMAT(r.created_at,'%Y-%m') = ?");
-        $mRet->execute([$tenantId, date('Y-m')]);
-        $mRev = max(0.0, $mRev - (float) $mRet->fetchColumn());
+        $mRev = max(0.0, doanhThuThuan($pdo, $tenantId, 0, date('Y-m-01 00:00:00'), date('Y-m-t 23:59:59'))['doanh_thu']);
         $mPct = $mRev / $mTgt * 100; ?>
 <a href="muc_tieu.php" class="card" style="display:block;margin-bottom:16px;text-decoration:none;color:inherit;">
   <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px;"><b>🎯 Mục tiêu doanh thu tháng <?= e(date('m/Y')) ?></b><span><?= money($mRev) ?> / <?= money($mTgt) ?> · <b><?= round($mPct) ?>%</b></span></div>
@@ -460,7 +414,7 @@ if (hasRole('ADMIN', 'MANAGER')) {
   <?php if (!$topProducts): ?>
     <p class="muted" style="font-size:13px;margin:0;">Chưa có dữ liệu bán hàng.</p>
   <?php else: ?>
-    <table>
+    <table class="bang-gon">
       <thead><tr><th>Sản phẩm</th><th class="text-right">Số lượng bán</th><th class="text-right">Doanh thu</th></tr></thead>
       <tbody>
         <?php foreach ($topProducts as $tp): ?>

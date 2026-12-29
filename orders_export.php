@@ -14,10 +14,7 @@ require_once __DIR__ . '/inc_functions.php';
 require_once __DIR__ . '/inc_xlsx.php';
 requireLogin();
 
-$statusLabels = [
-    'DRAFT' => 'Đặt hàng', 'APPROVED' => 'Duyệt', 'PACKED' => 'Đóng gói',
-    'SHIPPED' => 'Xuất kho', 'COMPLETED' => 'Hoàn thành', 'CANCELLED' => 'Đã hủy',
-];
+$statusLabels = TRANG_THAI_DON;
 $paymentStatusLabels = ['PAID' => 'Đã thanh toán', 'PARTIAL' => 'Trả một phần', 'UNPAID' => 'Chưa thanh toán'];
 
 $status = $_GET['status'] ?? '';

@@ -91,7 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'INSERT INTO stock_write_offs (tenant_id, code, branch_id, product_id, variant_id, batch_id, quantity, cost_price, reason, note, created_by_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)'
                 )->execute([$tenantId, $code, $branchId, $pid, $vid, $batchId, $qty, $cost, $reason, $note, $currentUser['id']]);
                 $pdo->commit();
-                logActivity('STOCK_WRITE_OFF', "$code product_id=$pid qty=$qty reason=$reason");
+                logActivity('STOCK_WRITE_OFF', "$code, product_id=$pid qty=" . fmtQty($qty) . ' ' . LY_DO_XUAT_HUY[$reason]);
                 redirect('xuat_huy.php?done=' . urlencode($code));
             } catch (RuntimeException $ex) {
                 $pdo->rollBack();
@@ -126,7 +126,7 @@ $batchRows->execute([$tenantId]);
 $allBatches = $batchRows->fetchAll();
 
 // Gia tri nhap san tu lo (nut "Xuat huy" o trang Lo hang)
-$pre = ['item' => '', 'batch' => 0, 'qty' => '', 'reason' => 'OTHER', 'branch' => $lockedBranchId ?: (int) ($currentUser['branch_id'] ?? 0)];
+$pre = ['item' => '', 'batch' => 0, 'qty' => '', 'reason' => 'OTHER', 'branch' => $lockedBranchId ?: effectiveBranchId($currentUser)];
 if (!empty($_GET['batch_id'])) {
     foreach ($allBatches as $b) {
         if ((int) $b['id'] === (int) $_GET['batch_id']) {
@@ -221,7 +221,7 @@ require_once __DIR__ . '/inc_header.php';
 <?php endif; ?>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="2">
     <thead><tr><th>Mã</th><th>Thời gian</th><th>Sản phẩm</th><th>Chi nhánh</th><th class="text-right">SL</th><th class="text-right">Giá trị vốn</th><th>Lý do</th><th>Người lập</th></tr></thead>
     <tbody>
       <?php if (!$list): ?><tr><td colspan="8" class="text-center muted" style="padding:24px;">Chưa có phiếu xuất hủy trong khoảng này.</td></tr><?php endif; ?>

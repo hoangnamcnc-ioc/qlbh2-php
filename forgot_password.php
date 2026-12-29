@@ -87,8 +87,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <p class="sub">Nhập email đăng nhập, chúng tôi sẽ gửi link đặt lại mật khẩu.</p>
       <form method="post">
         <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
-        <label>Email</label>
-        <input type="email" name="email" required autofocus>
+        <label for="o-email">Email</label>
+        <input id="o-email" type="email" name="email" required autofocus>
         <button type="submit">Gửi link đặt lại mật khẩu</button>
       </form>
       <a href="login.php" class="back-link">← Quay lại đăng nhập</a>

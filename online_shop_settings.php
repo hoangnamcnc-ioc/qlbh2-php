@@ -52,7 +52,7 @@ if ($shopSlug === '') {
     } while (shopSlugDaDung($pdo, $shopSlug, $tenantId));
     setSetting('shop_slug', $shopSlug);
 }
-$shopUrl = 'https://' . $_SERVER['HTTP_HOST'] . dirname($_SERVER['SCRIPT_NAME']) . '/shop.php' . ($shopSlug !== '' ? '?s=' . $shopSlug : '');
+$shopUrl = 'https://' . $_SERVER['HTTP_HOST'] . rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/shop.php' . ($shopSlug !== '' ? '?s=' . $shopSlug : '');
 $shopUrl = str_replace('//shop.php', '/shop.php', $shopUrl);
 
 require_once __DIR__ . '/inc_header.php';
@@ -87,7 +87,7 @@ require_once __DIR__ . '/inc_header.php';
     trước khi chuyển sang các bước Duyệt/Đóng gói/Xuất kho/Hoàn thành.
   </p>
   <div style="display:flex;gap:8px;">
-    <input class="input" readonly value="<?= e($shopUrl) ?>" onclick="this.select()" style="font-family:monospace;font-size:13px;">
+    <input class="input" aria-label="Link cửa hàng online" readonly value="<?= e($shopUrl) ?>" onclick="this.select()" style="font-family:monospace;font-size:13px;">
   </div>
 </div>
 

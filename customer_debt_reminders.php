@@ -66,7 +66,7 @@ $tongNo = array_sum(array_column($rows, 'debt'));
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt">
     <thead><tr><th>Khách hàng</th><th>SĐT</th><th class="text-right">Công nợ</th><th>Cập nhật gần nhất</th><th></th></tr></thead>
     <tbody>
       <?php if (!$rows): ?>
@@ -79,7 +79,7 @@ $tongNo = array_sum(array_column($rows, 'debt'));
                . money((float) $r['debt']) . "đ tại cửa hàng. Bạn sắp xếp thanh toán giúp mình nhé, cảm ơn bạn!";
         ?>
         <tr>
-          <td><a href="customer_view.php?id=<?= (int) $r['id'] ?>"><?= e($r['name']) ?></a></td>
+          <td class="xep-ten"><a href="customer_view.php?id=<?= (int) $r['id'] ?>"><?= e($r['name']) ?></a></td>
           <td class="muted" style="font-family:monospace;"><?= e($r['phone'] ?: '—') ?></td>
           <td class="text-right" style="color:#dc2626;font-weight:600;"><?= money($r['debt']) ?></td>
           <td class="muted">

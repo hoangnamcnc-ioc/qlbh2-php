@@ -64,7 +64,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt">
     <thead><tr><th>Tên mức thuế</th><th>Loại</th><th class="text-right">Thuế suất</th><th class="text-center">Trạng thái</th><th></th></tr></thead>
     <tbody>
       <?php if (!$taxRates): ?><tr><td colspan="5" class="text-center muted" style="padding:24px;">Chưa có mức thuế nào.</td></tr><?php endif; ?>
@@ -72,7 +72,7 @@ require_once __DIR__ . '/inc_header.php';
         <tr>
           <td><?= e($t['name']) ?></td>
           <td class="muted"><?= e($typeLabels[$t['type']] ?? $t['type']) ?></td>
-          <td class="text-right"><?= number_format((float) $t['rate_percent'], 2) ?>%</td>
+          <td class="text-right"><?= soVn((float) $t['rate_percent'], 2) ?>%</td>
           <td class="text-center">
             <?php if ($t['is_active']): ?><span class="badge badge-green">Đang dùng</span><?php else: ?><span class="badge badge-gray">Đã tắt</span><?php endif; ?>
           </td>

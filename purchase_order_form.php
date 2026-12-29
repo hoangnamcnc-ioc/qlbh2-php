@@ -15,7 +15,7 @@ $error = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     checkCsrf();
-    $branchId = (int) ($currentUser['branch_id'] ?? 0);
+    $branchId = chiNhanhGhiPhieu($currentUser);
     $supplierId = (int) ($_POST['supplier_id'] ?? 0) ?: null;
     if ($supplierId && !in_array($supplierId, array_map('intval', array_column($suppliers, 'id')), true)) {
         $supplierId = null;
@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $costPrices = $_POST['cost_price'] ?? [];
 
     if (!$branchId) {
-        $error = 'Tài khoản chưa được gán chi nhánh';
+        $error = LOI_CHUA_CO_CHI_NHANH;
     } else {
         $lines = [];
         foreach ($productIds as $i => $pid) {
@@ -81,6 +81,7 @@ require_once __DIR__ . '/inc_header.php';
   <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
 
   <div class="card" style="max-width:640px;margin-bottom:16px;">
+    <?= oChiNhanhGhiPhieu($currentUser, 'Hàng về chi nhánh') ?>
     <div class="field">
       <label>Nhà cung cấp</label>
       <div style="display:flex;gap:8px;">
@@ -94,7 +95,7 @@ require_once __DIR__ . '/inc_header.php';
         <div id="sup-error" class="alert alert-error" style="display:none;margin-bottom:8px;"></div>
         <div class="grid-2">
           <div class="field"><label>Tên nhà cung cấp *</label><input type="text" id="sup-name" class="input"></div>
-          <div class="field"><label>Mã số thuế *</label><input type="text" id="sup-tax" class="input" maxlength="14" placeholder="10 hoặc 13 số"></div>
+          <div class="field"><label>Mã số thuế *</label><input type="text" id="sup-tax" class="input" maxlength="14" placeholder="10 số; cá nhân: 12 số căn cước"></div>
         </div>
         <div class="grid-2">
           <div class="field"><label>Địa chỉ *</label><input type="text" id="sup-addr" class="input"></div>
@@ -149,7 +150,7 @@ require_once __DIR__ . '/inc_header.php';
   </div>
 
   <div class="card" style="padding:0;overflow-x:auto;max-width:800px;margin-bottom:16px;">
-    <table>
+    <table class="xep-dt" data-ten="0">
       <thead><tr><th>Sản phẩm</th><th class="text-right">SL đặt</th><th class="text-right">Giá dự kiến</th><th class="text-right">Thành tiền</th><th></th></tr></thead>
       <tbody id="lines-body">
         <tr id="empty-row"><td colspan="5" class="text-center muted" style="padding:24px;">Chưa có sản phẩm nào</td></tr>

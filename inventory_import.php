@@ -2,7 +2,7 @@
 require_once __DIR__ . '/inc_auth.php';
 require_once __DIR__ . '/inc_functions.php';
 require_once __DIR__ . '/inc_xlsx.php';
-requireRole('ADMIN', 'MANAGER');
+$currentUser = requireRole('ADMIN', 'MANAGER');
 
 $pdo = db();
 $tenantId = currentTenantId();
@@ -41,42 +41,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $updated = 0;
             $skipped = 0;
             $notFound = [];
+            $canBienThe = [];   // ma cua hang ban theo bien the: phai nhap theo ma cua tung bien the
+            $dong = [];   // moi mat hang 1 dong; file lap lai ma hang thi dong sau cung duoc dung
+            $timBt = $pdo->prepare('SELECT id, product_id FROM product_variants WHERE sku = ? AND tenant_id = ? AND is_active = 1');
+            $timSp = $pdo->prepare('SELECT p.id, EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = p.id AND v.is_active = 1) AS co_bt FROM products p WHERE p.sku = ? AND p.tenant_id = ?');
 
             foreach ($rows as $row) {
                 $sku = trim((string) ($row['sku'] ?? ''));
                 $quantity = parseSoNhapHoacNull((string) ($row['quantity'] ?? ''));
                 if ($sku === '' || $quantity === null) { $skipped++; continue; }
 
-                $prod = $pdo->prepare('SELECT id FROM products WHERE sku = ? AND tenant_id = ?');
-                $prod->execute([$sku, $tenantId]);
-                $product = $prod->fetch();
+                $timBt->execute([$sku, $tenantId]);
+                if ($bt = $timBt->fetch()) {
+                    $dong['bt' . $bt['id']] = [(int) $bt['product_id'], (int) $bt['id'], round((float) $quantity, 3)];
+                    continue;
+                }
+                $timSp->execute([$sku, $tenantId]);
+                $product = $timSp->fetch();
                 if (!$product) {
                     $notFound[] = $sku;
+                    continue;
+                }
+                if ($product['co_bt']) {
+                    $canBienThe[] = $sku;
                     continue;
                 }
 
                 // Nhap ton kho la khai bao so luong THUC TE dang co (ghi de), khac voi Nhap hang
                 // (cong don) - vi day la nhap ton dau ky tu file Excel co san cua khach.
-                $inv = $pdo->prepare('SELECT id FROM inventory WHERE branch_id = ? AND product_id = ? AND variant_id IS NULL');
-                $inv->execute([$branchId, $product['id']]);
-                $invRow = $inv->fetch();
-                if ($invRow) {
-                    $pdo->prepare('UPDATE inventory SET quantity = ? WHERE id = ?')->execute([(float) $quantity, $invRow['id']]);
-                } else {
-                    $pdo->prepare('INSERT INTO inventory (branch_id, product_id, quantity) VALUES (?,?,?)')
-                        ->execute([$branchId, $product['id'], (float) $quantity]);
-                }
-                $updated++;
+                $dong[(int) $product['id']] = [(int) $product['id'], null, round((float) $quantity, 3)];
+            }
+            $updated = count($dong);
+            $phieu = null;
+            if ($dong) {
+                $pdo->beginTransaction();
+                $phieu = datTonKho($pdo, $branchId, (int) $currentUser['id'], $dong, 'Nhập tồn kho từ file');
+                $pdo->commit();
             }
 
             unset($_SESSION['import_preview_inventory']);
             // Liet ke thang cac ma hang khong tim thay thay vi chi bao so luong - de nguoi dung
             // biet chinh xac phai sua gi trong file.
             $result = "Đã cập nhật tồn kho cho $updated sản phẩm."
+                . ($phieu ? " Phần chênh lệch của hàng đã có mua bán được ghi vào phiếu kiểm hàng $phieu." : '')
                 . ($notFound ? ' Không tìm thấy ' . count($notFound) . ' mã hàng: '
                     . e(implode(', ', array_slice($notFound, 0, 10)))
                     . (count($notFound) > 10 ? '…' : '')
                     . ' — hãy tạo sản phẩm trước (Nhập file sản phẩm) rồi nhập tồn kho lại.' : '')
+                . ($canBienThe ? ' Có ' . count($canBienThe) . ' mã là hàng bán theo biến thể nên chưa nhập: ' . e(implode(', ', array_slice($canBienThe, 0, 10))) . (count($canBienThe) > 10 ? '…' : '') . ' — hãy dùng mã SKU của từng biến thể.' : '')
                 . ($skipped ? " Bỏ qua $skipped dòng thiếu mã hàng hoặc số lượng không hợp lệ." : '');
             logActivity('IMPORT_INVENTORY', "branch_id=$branchId updated=$updated not_found=" . count($notFound) . " skipped=$skipped");
         }
@@ -113,7 +125,7 @@ require_once __DIR__ . '/inc_header.php';
       Tải lên file <b>Excel (.xlsx)</b>. Dòng đầu tiên phải là <b>dòng tiêu đề ghi tên cột</b> —
       thứ tự các cột thế nào cũng được, hệ thống tự nhận theo tên cột.
     </p>
-    <table class="data-table" style="margin-bottom:14px;">
+    <table class="bang-gon data-table" style="margin-bottom:14px;">
       <thead><tr><th>Cột</th><th>Bắt buộc</th><th>Tên cột chấp nhận</th></tr></thead>
       <tbody>
         <?php foreach (INVENTORY_IMPORT_SPEC as $def): ?>

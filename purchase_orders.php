@@ -28,7 +28,7 @@ $pos = $posStmt->fetchAll();
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Mã đặt hàng</th><th>Nhà cung cấp</th><th>Người tạo</th><th>Trạng thái</th><th>Ngày</th><th class="text-right">Tổng tiền dự kiến</th></tr></thead>
     <tbody>
       <?php if (!$pos): ?>

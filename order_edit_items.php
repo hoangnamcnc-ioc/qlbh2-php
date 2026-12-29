@@ -39,9 +39,7 @@ function layDongDon(PDO $pdo, int $orderId): array
 /** Dieu chinh ton kho cac THANH PHAN cua 1 combo theo so luong combo thay doi (delta > 0 = lay them). */
 function dieuChinhTonCombo(PDO $pdo, int $comboProductId, int $branchId, float $delta, callable $checkStock): void
 {
-    $cs = $pdo->prepare('SELECT component_product_id, quantity AS comp_qty FROM combo_items WHERE combo_product_id = ?');
-    $cs->execute([$comboProductId]);
-    foreach ($cs->fetchAll() as $c) {
+    foreach (thanhPhanComboCoKho($pdo, $comboProductId) as $c) {
         $need = (float) $c['comp_qty'] * $delta;
         if ($need > 0) {
             $checkStock((int) $c['component_product_id'], null, $need);
@@ -160,7 +158,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     capNhatTonKho($pdo, $branchId, $pid, null, -$qty);
                 }
                 $pdo->prepare('INSERT INTO order_items (order_id, product_id, quantity, unit_price, line_total, cost_price) VALUES (?,?,?,?,?,?)')
-                    ->execute([$id, $pid, $qty, $price, round($qty * $price, 2), (float) $prod['cost_price']]);
+                    ->execute([$id, $pid, $qty, $price, round($qty * $price, 2), $isComboNew ? (giaVonCombo($pdo, $pid) ?? 0.0) : (float) $prod['cost_price']]);
                 $newIid = (int) $pdo->lastInsertId();
                 if (!$isService && !$isComboNew) {
                     foreach (truLoHangFEFO($pdo, $pid, $branchId, $qty) as [$bid, $take]) {
@@ -227,7 +225,7 @@ require_once __DIR__ . '/inc_header.php';
 
 <?php if ($error): ?><div class="alert alert-error"><?= e($error) ?></div><?php endif; ?>
 <?php if (!$editable): ?>
-  <div class="alert alert-warning">Đơn đang ở trạng thái <b><?= e($order['status']) ?></b> nên không sửa sản phẩm được. Đơn đã giao/hoàn thành dùng <a href="order_returns.php">phiếu trả hàng</a> để đổi trả.</div>
+  <div class="alert alert-warning">Đơn đang ở trạng thái <b><?= e(TRANG_THAI_DON[$order['status']] ?? $order['status']) ?></b> nên không sửa sản phẩm được. Đơn đã giao/hoàn thành dùng <a href="order_returns.php">phiếu trả hàng</a> để đổi trả.</div>
 <?php elseif ($hasReturn): ?>
   <div class="alert alert-warning">Đơn đã có phiếu trả hàng nên không sửa sản phẩm được nữa.</div>
 <?php else: ?>
@@ -238,7 +236,7 @@ require_once __DIR__ . '/inc_header.php';
 <form method="post" class="card" style="padding:0;overflow-x:auto;max-width:860px;">
   <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
   <input type="hidden" name="id" value="<?= (int) $id ?>">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Sản phẩm</th><th class="text-right">Số lượng</th><th class="text-right">Đơn giá</th></tr></thead>
     <tbody>
       <?php foreach ($lines as $l): ?>

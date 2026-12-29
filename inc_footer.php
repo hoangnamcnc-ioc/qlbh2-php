@@ -30,6 +30,36 @@
   }, true);
 })();
 </script>
+<script>
+// Lien ket tro toi mot khung gap lai (vd accounting.php#giam-gtgt) thi mo san khung do
+(function () {
+  function mo() {
+    var e = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+    if (e && e.tagName === 'DETAILS' && !e.open) { e.open = true; e.scrollIntoView(); }
+  }
+  window.addEventListener('hashchange', mo);
+  mo();
+})();
+</script>
+<script>
+// Bang xep doc tren dien thoai (.xep-dt): moi o mang san ten cot de hien kem gia tri; phieu them dong bang JS thi gan tiep cho dong moi
+document.querySelectorAll('table.xep-dt').forEach(function (t) {
+  if (!t.tHead || !t.tHead.rows.length) return;
+  var ten = Array.from(t.tHead.rows[0].cells, function (c) { return c.textContent.trim(); });
+  function gan() {
+    Array.from(t.rows).forEach(function (r) {
+      var i = 0;
+      if (r.parentNode !== t.tHead) Array.from(r.cells).forEach(function (c) {
+        if (ten[i] && c.colSpan < 3) c.dataset.nhan = ten[i];
+        if (String(i) === t.dataset.ten && c.colSpan < 3) c.classList.add('xep-ten');   // data-ten: cot lam tieu de cua khoi
+        i += c.colSpan;
+      });
+    });
+  }
+  gan();
+  Array.from(t.tBodies).forEach(function (b) { new MutationObserver(gan).observe(b, { childList: true }); });
+});
+</script>
 <div id="fbModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:1000;align-items:center;justify-content:center;">
   <div style="background:#fff;border-radius:12px;padding:24px;width:420px;max-width:92vw;max-height:90vh;overflow:auto;">
     <h3 style="margin:0 0 4px;font-size:17px;">Góp ý / Báo lỗi</h3>
@@ -146,7 +176,7 @@ foreach (($navGroups ?? []) as $qsG => $qsItems) {
     <div id="qs-list" style="max-height:52vh;overflow-y:auto;"></div>
   </div>
 </div>
-<button id="qs-open" type="button" title="Tìm nhanh (Ctrl+K)" style="position:fixed;right:12px;bottom:12px;z-index:50;padding:8px 14px;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#334155;font-size:13px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.12);">🔎<span class="qs-chu"> Tìm nhanh <span style="color:#94a3b8;">Ctrl+K</span></span></button>
+<button id="qs-open" type="button" title="Tìm nhanh (Ctrl+K)" style="position:fixed;right:12px;bottom:12px;z-index:50;padding:8px 14px;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#334155;font-size:13px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.12);">🔎<span class="qs-chu"> Tìm nhanh <span style="color:#64748b;">Ctrl+K</span></span></button>
 <script>
 (function () {
   const NAV = <?= json_encode($qsNav, JSON_UNESCAPED_UNICODE) ?>;

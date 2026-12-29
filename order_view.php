@@ -3,10 +3,7 @@ require_once __DIR__ . '/inc_auth.php';
 require_once __DIR__ . '/inc_functions.php';
 $currentUser = requireLogin();
 
-$statusLabels = [
-    'DRAFT' => 'Đặt hàng', 'APPROVED' => 'Duyệt', 'PACKED' => 'Đóng gói',
-    'SHIPPED' => 'Xuất kho', 'COMPLETED' => 'Hoàn thành', 'CANCELLED' => 'Đã hủy',
-];
+$statusLabels = TRANG_THAI_DON;
 $methodLabels = [
     'CASH' => 'Tiền mặt', 'BANK_TRANSFER' => 'Chuyển khoản', 'CARD' => 'Quẹt thẻ', 'QR_CODE' => 'Quét mã QR',
 ];
@@ -216,7 +213,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;margin-bottom:24px;">
-  <table>
+  <table class="bang-gon">
     <thead><tr><th>Sản phẩm</th><th class="text-right">Đơn giá</th><th class="text-center">SL</th><th class="text-right">Thành tiền</th></tr></thead>
     <tbody>
       <?php foreach ($items as $it): ?>
@@ -271,7 +268,7 @@ require_once __DIR__ . '/inc_header.php';
 <?php if ($history): ?>
 <h2 style="font-size:16px;font-weight:600;margin:32px 0 12px;">Lịch sử thay đổi</h2>
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="bang-gon">
     <thead><tr><th>Thời gian</th><th>Người thực hiện</th><th>Thay đổi</th><th>Ghi chú</th></tr></thead>
     <tbody>
       <?php foreach ($history as $h): ?>

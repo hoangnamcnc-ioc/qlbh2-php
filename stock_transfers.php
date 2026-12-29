@@ -38,7 +38,7 @@ $transfers = $transfersStmt->fetchAll();
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Mã phiếu</th><th>Từ</th><th>Đến</th><th>Người tạo</th><th>Ngày</th><th>Trạng thái</th></tr></thead>
     <tbody>
       <?php if (!$transfers): ?>

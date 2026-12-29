@@ -21,10 +21,10 @@ $stmt->execute([$id]);
 $orders = $stmt->fetchAll();
 
 // Tinh tren TOAN BO don (danh sach o tren chi lay 50 don gan nhat) - cung cach tinh hang the voi pos_checkout.php.
-$spentStmt = $pdo->prepare("SELECT COUNT(*), COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = ? AND status NOT IN ('CANCELLED','DRAFT')");
+$spentStmt = $pdo->prepare("SELECT COUNT(*) FROM orders WHERE customer_id = ? AND status NOT IN ('CANCELLED','DRAFT')");
 $spentStmt->execute([$id]);
-[$orderCount, $totalSpent] = $spentStmt->fetch(PDO::FETCH_NUM);
-$totalSpent = (float) $totalSpent;
+$orderCount = (int) $spentStmt->fetchColumn();
+$totalSpent = tongMuaCuaKhach($pdo, $id);
 
 $debtError = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['amount'])) {
@@ -38,17 +38,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['amount'])) {
         $lock = $pdo->prepare('SELECT debt FROM customers WHERE id = ? AND tenant_id = ? FOR UPDATE');
         $lock->execute([$id, currentTenantId()]);
         $currentDebt = (float) $lock->fetchColumn();
+        $collectBranchId = chiNhanhGhiPhieu($currentUser);
         if ($amount <= 0 || $amount > $currentDebt) {
             $pdo->rollBack();
-            $debtError = 'Số tiền không hợp lệ';
+            $debtError = 'Số tiền phải lớn hơn 0 và không vượt quá số đang nợ.';
+        } elseif (!$collectBranchId) {
+            $pdo->rollBack();
+            $debtError = LOI_CHUA_CO_CHI_NHANH;
         } else {
             $pdo->prepare('UPDATE customers SET debt = debt - ? WHERE id = ?')->execute([$amount, $id]);
             $pdo->prepare('INSERT INTO customer_debt_entries (customer_id, amount, note, created_by_id) VALUES (?,?,?,?)')
                 ->execute([$id, -$amount, 'Thu nợ trực tiếp', $currentUser['id']]);
-            $collectBranchId = effectiveBranchId($currentUser);
-            if ($collectBranchId) {
-                recordCashbookEntry($collectBranchId, 'RECEIPT', $amount, 'Thu nợ trực tiếp KH ' . $customer['name'], $collectMethod, $currentUser['id']);
-            }
+            recordCashbookEntry($collectBranchId, 'RECEIPT', $amount, 'Thu nợ trực tiếp KH ' . $customer['name'], $collectMethod, $currentUser['id']);
+            logActivity('CUSTOMER_DEBT_PAY', "customer_id=$id amount=$amount");
             $pdo->commit();
             redirect('customer_view.php?id=' . $id);
         }
@@ -169,13 +171,14 @@ require_once __DIR__ . '/inc_header.php';
 <div class="card" style="margin-bottom:24px;">
   <h2 style="font-size:14px;font-weight:600;margin:0 0 12px;">Ghi nhận thu công nợ</h2>
   <?php if ($debtError): ?><div class="alert alert-error"><?= e($debtError) ?></div><?php endif; ?>
-  <form method="post" style="display:flex;align-items:end;gap:12px;">
+  <form method="post" style="display:flex;align-items:end;gap:12px;flex-wrap:wrap;">
     <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
+    <?= oChiNhanhGhiPhieu($currentUser, 'Vào sổ quỹ chi nhánh', 0, '') ?>
     <div>
       <label style="font-size:12px;">Số tiền thu (nợ hiện tại: <?= money($customer['debt']) ?>)</label>
       <input type="number" name="amount" min="1" max="<?= (float) $customer['debt'] ?>" required style="width:200px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:6px;">
     </div>
-    <div><label style="font-size:12px;">Hình thức</label><br><select name="method" style="padding:8px;border:1px solid #cbd5e1;border-radius:6px;"><option value="CASH">Tiền mặt</option><option value="BANK_TRANSFER">Chuyển khoản</option><option value="CARD">Quẹt thẻ</option><option value="QR_CODE">Quét mã QR</option></select></div>
+    <div><label style="font-size:12px;">Hình thức</label><select name="method" style="padding:8px;border:1px solid #cbd5e1;border-radius:6px;"><option value="CASH">Tiền mặt</option><option value="BANK_TRANSFER">Chuyển khoản</option><option value="CARD">Quẹt thẻ</option><option value="QR_CODE">Quét mã QR</option></select></div>
     <button type="submit" class="btn" style="background:#059669;">Ghi nhận thu</button>
   </form>
 </div>
@@ -184,7 +187,7 @@ require_once __DIR__ . '/inc_header.php';
 <?php if ($debtEntries): ?>
 <h2 style="font-size:18px;font-weight:600;margin:0 0 12px;">Lịch sử công nợ</h2>
 <div class="card" style="padding:0;overflow-x:auto;margin-bottom:24px;">
-  <table>
+  <table class="xep-dt" data-ten="1">
     <thead><tr><th>Thời gian</th><th>Nội dung</th><th>Đơn hàng</th><th>Người thực hiện</th><th class="text-right">Số tiền</th></tr></thead>
     <tbody>
       <?php foreach ($debtEntries as $de): ?>
@@ -206,7 +209,7 @@ require_once __DIR__ . '/inc_header.php';
 <?php if ($giftRedemptions): ?>
 <h2 style="font-size:18px;font-weight:600;margin:0 0 12px;">Lịch sử đổi quà</h2>
 <div class="card" style="padding:0;overflow-x:auto;margin-bottom:24px;">
-  <table>
+  <table class="xep-dt" data-ten="1">
     <thead><tr><th>Thời gian</th><th>Quà</th><th class="text-right">Điểm đã dùng</th></tr></thead>
     <tbody>
       <?php foreach ($giftRedemptions as $gr): ?>
@@ -233,7 +236,7 @@ require_once __DIR__ . '/inc_header.php';
     </div>
     <div>
       <p style="margin:4px 0;"><b>Nhân viên phụ trách:</b> <?= e($customer['assigned_staff_name'] ?? '—') ?></p>
-      <p style="margin:4px 0;"><b>Chiết khấu riêng:</b> <?= (float) $customer['discount_percent'] > 0 ? number_format((float) $customer['discount_percent'], 1) . '%' : '—' ?></p>
+      <p style="margin:4px 0;"><b>Chiết khấu riêng:</b> <?= (float) $customer['discount_percent'] > 0 ? soVn((float) $customer['discount_percent'], 1) . '%' : '—' ?></p>
       <p style="margin:4px 0;"><b>Thanh toán mặc định:</b> <?= e($paymentLabels[$customer['default_payment_method']] ?? '—') ?></p>
       <p style="margin:4px 0;"><b>Mã số thuế:</b> <?= e($customer['tax_code'] ?: '—') ?></p>
       <?php if ($customer['tags']): ?><p style="margin:4px 0;"><b>Tags:</b> <?php foreach (explode(',', $customer['tags']) as $t): ?><span class="badge badge-gray" style="margin-right:4px;"><?= e(trim($t)) ?></span><?php endforeach; ?></p><?php endif; ?>
@@ -270,7 +273,7 @@ require_once __DIR__ . '/inc_header.php';
         <input type="hidden" name="action" value="add_address">
         <div class="grid-2">
           <input class="input" name="recipient_name" placeholder="Tên người nhận" style="margin-bottom:8px;">
-          <input class="input" name="addr_phone" placeholder="SĐT người nhận" style="margin-bottom:8px;">
+          <input class="input" name="addr_phone" inputmode="tel" placeholder="SĐT người nhận" style="margin-bottom:8px;">
         </div>
         <input class="input" name="address" placeholder="Địa chỉ *" style="margin-bottom:8px;">
         <label style="font-weight:400;font-size:12px;"><input type="checkbox" name="is_default"> Đặt làm mặc định</label>
@@ -309,7 +312,7 @@ require_once __DIR__ . '/inc_header.php';
 
 <h2 style="font-size:18px;font-weight:600;margin:0 0 12px;">Lịch sử đơn hàng</h2>
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="bang-gon">
     <thead><tr><th>Mã đơn</th><th>Ngày</th><th>Trạng thái</th><th class="text-right">Tổng tiền</th></tr></thead>
     <tbody>
       <?php if (!$orders): ?>
@@ -319,7 +322,7 @@ require_once __DIR__ . '/inc_header.php';
         <tr>
           <td><a href="order_view.php?id=<?= (int) $o['id'] ?>" style="font-family:monospace;"><?= e($o['code']) ?></a></td>
           <td class="muted"><?= date('d/m/Y', strtotime($o['created_at'])) ?></td>
-          <td><?= e($o['status']) ?></td>
+          <td><?= e(TRANG_THAI_DON[$o['status']] ?? $o['status']) ?></td>
           <td class="text-right" style="font-weight:600;"><?= money($o['total_amount']) ?></td>
         </tr>
       <?php endforeach; ?>

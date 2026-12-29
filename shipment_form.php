@@ -116,7 +116,7 @@ require_once __DIR__ . '/inc_header.php';
     <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
     <div class="grid-2">
       <div class="field"><label>Người nhận</label><input class="input" name="recipient_name" value="<?= e($shipment['recipient_name'] ?? $order['customer_name'] ?? '') ?>"></div>
-      <div class="field"><label>SĐT người nhận</label><input class="input" name="recipient_phone" value="<?= e($shipment['recipient_phone'] ?? $order['customer_phone'] ?? '') ?>"></div>
+      <div class="field"><label>SĐT người nhận</label><input class="input" name="recipient_phone" inputmode="tel" value="<?= e($shipment['recipient_phone'] ?? $order['customer_phone'] ?? '') ?>"></div>
     </div>
     <div class="field"><label>Đơn vị vận chuyển</label><input class="input" name="carrier_name" value="<?= e($shipment['carrier_name'] ?? '') ?>" placeholder="vd: GHN, GHTK, Tự giao..."></div>
     <div class="field"><label>Mã vận đơn</label><input class="input" name="tracking_code" value="<?= e($shipment['tracking_code'] ?? '') ?>"></div>
@@ -138,6 +138,7 @@ require_once __DIR__ . '/inc_header.php';
         <option value="CUSTOMER" <?= ($shipment['fee_payer'] ?? 'CUSTOMER') === 'CUSTOMER' ? 'selected' : '' ?>>Khách trả (trừ vào tiền COD thu hộ)</option>
         <option value="SHOP" <?= ($shipment['fee_payer'] ?? 'CUSTOMER') === 'SHOP' ? 'selected' : '' ?>>Shop trả (không trừ vào COD)</option>
       </select>
+      <div class="muted" style="font-size:12px;margin-top:3px;">Khách trả: khi đối soát, phí được tự ghi vào chi phí vận chuyển. Shop trả: lúc thanh toán cho hãng, ghi khoản đó ở <a href="chi_phi.php">Chi phí kinh doanh</a>.</div>
     </div>
     <div class="field"><label>Ghi chú</label><input class="input" name="note" value="<?= e($shipment['note'] ?? '') ?>"></div>
     <button type="submit" class="btn">Lưu vận đơn</button>

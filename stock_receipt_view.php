@@ -71,29 +71,36 @@ $hangTra = (float) $hangTra->fetchColumn();
   <?php if ($hangTra > 0): ?><div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px;color:#059669;"><span>Hàng đã trả lại NCC</span><span><?= money($hangTra) ?></span></div><?php endif; ?>
   <div style="display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding-top:8px;margin-bottom:12px;font-weight:600;<?= $remaining > 0 ? 'color:#dc2626;' : '' ?>"><span>Còn phải trả</span><span><?= money($remaining) ?></span></div>
   <?php if ($remaining > 0): ?>
-    <form method="post" action="stock_receipt_pay.php" style="display:flex;gap:8px;align-items:end;">
+    <form method="post" action="stock_receipt_pay.php" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end;">
       <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
       <input type="hidden" name="receipt_id" value="<?= (int) $receipt['id'] ?>">
-      <div class="field" style="flex:1;margin:0;">
-        <label>Số tiền trả thêm</label>
-        <input class="input" type="number" min="1" max="<?= (float) $remaining ?>" name="amount" required>
+      <div class="field" style="flex:1 1 140px;margin:0;">
+        <label for="tra-them">Số tiền trả thêm</label>
+        <input class="input" id="tra-them" type="number" min="1" max="<?= (float) $remaining ?>" name="amount" required>
       </div>
+      <?= oHinhThucTra('method', 'tra-them') ?>
       <button type="submit" class="btn">Ghi nhận trả</button>
     </form>
   <?php endif; ?>
 </div>
 <?php endif; ?>
 
+<?php
+// Co chiet khau / chi phi nhap hang thi gia von nhap kho khac gia mua: hien them de doi chieu voi so S2d.
+$giaNhapKho = (float) $receipt['discount_amount'] > 0 || (float) $receipt['extra_cost'] > 0
+    ? donGiaNhapKho(array_map(static fn($i) => [(float) $i['quantity'], (float) $i['cost_price']], $items), (float) $receipt['discount_amount'], (float) $receipt['extra_cost']) : null;
+?>
 <div class="card" style="padding:0;overflow-x:auto;margin-bottom:16px;">
-  <table>
-    <thead><tr><th>Sản phẩm</th><th class="text-right">SL</th><th class="text-right">Giá vốn</th><th class="text-right">Thành tiền</th></tr></thead>
+  <table class="bang-gon">
+    <thead><tr><th>Sản phẩm</th><th class="text-right">SL</th><th class="text-right">Giá nhập</th><th class="text-right">Thành tiền</th><?php if ($giaNhapKho): ?><th class="text-right" title="Đã trừ chiết khấu và cộng chi phí nhập hàng, chia theo thành tiền">Giá vốn nhập kho</th><?php endif; ?></tr></thead>
     <tbody>
-      <?php foreach ($items as $it): ?>
+      <?php foreach ($items as $stt => $it): ?>
         <tr>
           <td><?= e($it['product_name']) ?><?php if ($it['variant_name']): ?> <span class="muted">(<?= e($it['variant_name']) ?>)</span><?php endif; ?></td>
           <td class="text-right"><?= fmtQty($it['quantity']) ?></td>
           <td class="text-right"><?= money($it['cost_price']) ?></td>
           <td class="text-right" style="font-weight:600;"><?= money($it['quantity'] * $it['cost_price']) ?></td>
+          <?php if ($giaNhapKho): ?><td class="text-right"><?= money($giaNhapKho[$stt]) ?></td><?php endif; ?>
         </tr>
       <?php endforeach; ?>
     </tbody>

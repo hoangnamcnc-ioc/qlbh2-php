@@ -128,9 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($productType === 'SERVICE') {
                         // không hoàn tồn kho
                     } elseif ($productType === 'COMBO') {
-                        $comboStmt = $pdo->prepare('SELECT component_product_id, quantity AS comp_qty FROM combo_items WHERE combo_product_id = ?');
-                        $comboStmt->execute([$item['product_id']]);
-                        foreach ($comboStmt->fetchAll() as $comp) {
+                        foreach (thanhPhanComboCoKho($pdo, (int) $item['product_id']) as $comp) {
                             $restoreQty = (float) $comp['comp_qty'] * $qty;
                             $inv = $pdo->prepare('SELECT id FROM inventory WHERE branch_id = ? AND product_id = ? AND variant_id IS NULL');
                             $inv->execute([$orderRow['branch_id'], $comp['component_product_id']]);
@@ -227,6 +225,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
 
+                logActivity('ORDER_RETURN', "$code, order_id=$orderId refund=$refundTotal" . ($reason ? " reason=$reason" : ''));
                 $pdo->commit();
                 redirect('order_returns.php?created=' . $code);
             } catch (RuntimeException $ex) {
@@ -266,7 +265,7 @@ require_once __DIR__ . '/inc_header.php';
     <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
     <input type="hidden" name="order_id" value="<?= (int) $order['id'] ?>">
 
-    <table style="margin-bottom:16px;">
+    <table class="xep-dt" style="margin-bottom:16px;" data-ten="0">
       <thead>
         <tr><th>Sản phẩm</th><th class="text-right">Đơn giá</th><th class="text-right">SL đã mua</th><th class="text-right">Còn có thể trả</th><th class="text-center">SL trả</th></tr>
       </thead>

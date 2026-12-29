@@ -45,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $openNote = post('open_note');
         [$resOpen, $errOpen] = docChecklistTuForm($itemsOpen);
         if (!$branchId) {
-            $error = 'Tài khoản chưa được gán chi nhánh, không thể mở ca';
+            $error = LOI_CHUA_CO_CHI_NHANH;
         } elseif ($openingCash < 0) {
             $error = 'Số tiền mở ca không được âm';
         } elseif ($errOpen) {
@@ -176,8 +176,8 @@ require_once __DIR__ . '/inc_header.php';
 
 <h1 style="font-size:24px;font-weight:600;margin-bottom:4px;">Mở ca / đóng ca bán hàng</h1>
 <p class="muted" style="margin:0 0 20px;font-size:13px;">
-  Kiểm đếm tiền mặt đầu ca và cuối ca cho chi nhánh hiện tại - giúp phát hiện chênh lệch quỹ
-  tiền mặt sớm, không phải đợi đến cuối ngày mới đối chiếu.
+  Kiểm đếm tiền mặt đầu ca và cuối ca<?php if ($cnNhieu = tenChiNhanhNeuNhieu()): ?> của chi nhánh <b><?= e($cnNhieu[$branchId] ?? 'chưa chọn') ?></b><?= hasRole('ADMIN', 'MANAGER') ? ' (đổi ở trang <a href="pos.php">Bán hàng</a>)' : '' ?><?php endif; ?>,
+  để thấy ngay quỹ tiền mặt thừa hay thiếu, không đợi đến cuối ngày mới đối chiếu.
 </p>
 
 <?php if ($error): ?>
@@ -267,7 +267,7 @@ require_once __DIR__ . '/inc_header.php';
 
 <div class="card" style="padding:0;overflow-x:auto;margin-top:24px;">
   <h3 style="margin:0;padding:16px 16px 0;font-size:16px;">Lịch sử ca gần đây</h3>
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead>
       <tr>
         <th>Mở ca</th><th>Đóng ca</th><th class="text-right">Đầu ca</th>

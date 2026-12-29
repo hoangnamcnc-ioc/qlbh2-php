@@ -9,7 +9,7 @@ $error = null;
 $branchesStmt = $pdo->prepare('SELECT * FROM branches WHERE is_active = 1 AND tenant_id = ? ORDER BY name');
 $branchesStmt->execute([$tenantId]);
 $branches = $branchesStmt->fetchAll();
-$roleLabels = ['ADMIN' => 'Quản trị viên', 'MANAGER' => 'Quản lý', 'CASHIER' => 'Thu ngân'];
+$roleLabels = TEN_VAI_TRO;
 
 $customRolesStmt = $pdo->prepare('SELECT id, name FROM custom_roles WHERE tenant_id = ? ORDER BY name');
 $customRolesStmt->execute([$tenantId]);
@@ -131,8 +131,8 @@ require_once __DIR__ . '/inc_header.php';
   <a href="custom_roles.php" class="btn btn-secondary">⚙️ Vai trò tùy chỉnh</a>
 </div>
 <p class="muted" style="margin:0 0 16px;font-size:13px;">
-  Quản trị viên (ADMIN) có toàn quyền; Quản lý (MANAGER) có quyền vận hành đầy đủ trừ cấu hình hệ
-  thống; Thu ngân (CASHIER) chỉ thấy Bán hàng/Đơn hàng/Khách hàng và xem Sản phẩm-Kho. Cần vai trò
+  Quản trị viên có toàn quyền; Quản lý có quyền vận hành đầy đủ trừ cấu hình hệ
+  thống; Thu ngân chỉ thấy Bán hàng/Đơn hàng/Khách hàng và xem Sản phẩm-Kho. Cần vai trò
   chỉ được đúng vài khu vực (vd Thủ kho, Thủ quỹ)? Tạo ở <a href="custom_roles.php">Vai trò tùy
   chỉnh</a> rồi gán cho nhân viên ở ô "Vai trò" bên dưới.
 </p>
@@ -173,7 +173,7 @@ require_once __DIR__ . '/inc_header.php';
         <select class="input" name="branch_id">
           <option value="">— Không gán —</option>
           <?php foreach ($branches as $b): ?>
-            <option value="<?= (int) $b['id'] ?>"><?= e($b['name']) ?></option>
+            <option value="<?= (int) $b['id'] ?>"<?= count($branches) === 1 ? ' selected' : '' ?>><?= e($b['name']) ?></option>
           <?php endforeach; ?>
         </select>
       </div>
@@ -187,14 +187,14 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt">
     <thead>
       <tr><th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Chi nhánh</th><th>Lương/giờ &amp; hoa hồng</th><th class="text-center">Trạng thái</th><th></th></tr>
     </thead>
     <tbody>
       <?php foreach ($users as $u): ?>
         <tr>
-          <td><?= e($u['name']) ?><?php if ((int) $u['id'] === (int) $currentUser['id']): ?> <span class="badge badge-gray">Bạn</span><?php endif; ?></td>
+          <td class="xep-ten"><?= e($u['name']) ?><?php if ((int) $u['id'] === (int) $currentUser['id']): ?> <span class="badge badge-gray">Bạn</span><?php endif; ?></td>
           <td class="muted" style="font-family:monospace;"><?= e($u['email']) ?></td>
           <td>
             <form method="post" style="display:flex;flex-direction:column;gap:6px;align-items:flex-start;">
@@ -214,7 +214,7 @@ require_once __DIR__ . '/inc_header.php';
                 <?php endif; ?>
               </select>
               <select name="branch_id" class="input" style="width:auto;min-width:125px;max-width:170px;padding:4px 8px;" onchange="this.form.submit()">
-                <option value="">— —</option>
+                <option value="">Chưa gán chi nhánh</option>
                 <?php foreach ($branches as $b): ?>
                   <option value="<?= (int) $b['id'] ?>" <?= (int) ($u['branch_id'] ?? 0) === (int) $b['id'] ? 'selected' : '' ?>><?= e($b['name']) ?></option>
                 <?php endforeach; ?>

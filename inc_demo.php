@@ -161,13 +161,13 @@ function taoDuLieuMau(PDO $pdo, int $tenantId, int $branchId, int $adminId): voi
 
         // ---- Bo sinh ma / ghi so ----
         $seq = ['pt' => 0, 'pc' => 0, 'dh' => 0, 'pn' => 0, 'tr' => 0];
-        $cash = static function (string $type, float $amount, string $reason, string $method, int $userId, string $ts, ?int $orderId = null, ?int $receiptId = null, int $auto = 1) use ($pdo, $branchId, $tenantId, &$seq): void {
+        $cash = static function (string $type, float $amount, string $reason, string $method, int $userId, string $ts, ?int $orderId = null, ?int $receiptId = null, int $auto = 1, ?string $loai = null, ?string $nhomChi = null) use ($pdo, $branchId, $tenantId, &$seq): void {
             $k = $type === 'RECEIPT' ? 'pt' : 'pc';
             $seq[$k]++;
             $code = ($type === 'RECEIPT' ? 'PTM' : 'PCM') . $tenantId . '-' . $seq[$k];
             $pdo->prepare(
-                'INSERT INTO cashbook_entries (code, branch_id, type, amount, reason, payment_method, created_by_id, order_id, receipt_id, auto_generated, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)'
-            )->execute([$code, $branchId, $type, $amount, $reason, $method, $userId, $orderId, $receiptId, $auto, $ts]);
+                'INSERT INTO cashbook_entries (code, branch_id, type, amount, reason, payment_method, created_by_id, order_id, receipt_id, auto_generated, created_at, category, expense_group, deductible, has_document) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+            )->execute([$code, $branchId, $type, $amount, $reason, $method, $userId, $orderId, $receiptId, $auto, $ts, $loai, $nhomChi, $nhomChi !== null ? 1 : null, $nhomChi !== null ? 1 : 0]);
         };
         $dayCash = []; // [dayIdx => ['in' => , 'out' => ]] tien mat de dong ca
         $addDayCash = static function (int $d, string $type, float $amount, string $method) use (&$dayCash): void {
@@ -208,6 +208,10 @@ function taoDuLieuMau(PDO $pdo, int $tenantId, int $branchId, int $adminId): voi
             unset($s);
         };
 
+        // Von chu bo vao luc mo cua hang: co tien roi moi nhap hang, de so quy khong am ngay tu dau
+        $cash('RECEIPT', 35000000, 'Vốn chủ cửa hàng bỏ vào', 'BANK_TRANSFER', $adminId, $dayTs(0, '06:30'), null, null, 0, 'OWNER_DEPOSIT');
+        $cash('RECEIPT', 5000000, 'Vốn chủ cửa hàng bỏ vào', 'CASH', $adminId, $dayTs(0, '06:35'), null, null, 0, 'OWNER_DEPOSIT');
+
         // Nhap hang dau tuan (truoc khi ban): 3 phieu, tra het bang chuyen khoan
         foreach ($suppliers as $si => $supplier) {
             $lines = [];
@@ -236,12 +240,12 @@ function taoDuLieuMau(PDO $pdo, int $tenantId, int $branchId, int $adminId): voi
                 foreach ($suppliers as $supplier) {
                     $lines = [];
                     foreach ($supplier['items'] as $pi) {
-                        if ($stock[$pi] < $minStock[$pi] * 2.2) {
+                        if ($stock[$pi] < $minStock[$pi] * 2.2 && !in_array($pi, [20, 22], true)) {   // de lai 2 mat hang sap het cho trang "Goi y nhap hang"
                             $lines[] = [$pi, (float) max(30, (int) $catalog[$pi][7] * 0.6)];
                         }
                     }
                     if ($lines) {
-                        $makeReceipt($supplier, $lines, $dayTs($d, '08:05'), 0.7, 'CASH', $d, 'HD-BOSUNG-' . $d);
+                        $makeReceipt($supplier, $lines, $dayTs($d, '08:05'), 0.7, 'BANK_TRANSFER', $d, 'HD-BOSUNG-' . $d);
                     }
                 }
             }
@@ -389,9 +393,9 @@ function taoDuLieuMau(PDO $pdo, int $tenantId, int $branchId, int $adminId): voi
         }
 
         // ---- Thu chi thu cong ----
-        foreach ([[2, 'PAYMENT', 1200000, 'BANK_TRANSFER', 'Tiền thuê mặt bằng (tuần này)'], [3, 'PAYMENT', 450000, 'CASH', 'Tiền điện nước'],
-                  [5, 'PAYMENT', 120000, 'CASH', 'Mua túi nilon, giấy in hóa đơn'], [6, 'RECEIPT', 300000, 'CASH', 'Thu tiền thanh lý thùng carton']] as [$d, $type, $amount, $method, $reason]) {
-            $cash($type, $amount, $reason, $method, $adminId, $dayTs($d, '12:00'), null, null, 0);
+        foreach ([[2, 'PAYMENT', 1200000, 'BANK_TRANSFER', 'Tiền thuê mặt bằng (tuần này)', 'RENT'], [3, 'PAYMENT', 450000, 'CASH', 'Tiền điện nước', 'UTILITY'],
+                  [5, 'PAYMENT', 120000, 'CASH', 'Mua túi nilon, giấy in hóa đơn', null], [6, 'RECEIPT', 300000, 'CASH', 'Thu tiền thanh lý thùng carton', null]] as [$d, $type, $amount, $method, $reason, $nhomChi]) {
+            $cash($type, $amount, $reason, $method, $adminId, $dayTs($d, '12:00'), null, null, 0, null, $nhomChi);
             $addDayCash($d, $type, $amount, $method);
         }
 
@@ -413,13 +417,11 @@ function taoDuLieuMau(PDO $pdo, int $tenantId, int $branchId, int $adminId): voi
             }
         }
 
-        // ---- Kiem kho cuoi tuan: phat hien thieu hut 2 mat hang -> ton duoi dinh muc de minh hoa "Goi y nhap hang" ----
+        // ---- Kiem kho cuoi tuan: thieu 1 cai o 2 mat hang; ton cua 2 mat hang nay duoi dinh muc de minh hoa "Goi y nhap hang" ----
         $adjust = [];
         foreach ([20, 22] as $pi) { // Hat nem Knorr, Bot giat OMO
-            $target = max(0.0, (float) $minStock[$pi] - 2);
-            if ($stock[$pi] > $target) {
-                $adjust[$pi] = [$stock[$pi], $target];
-            }
+            if ($stock[$pi] >= 1) $adjust[$pi] = [$stock[$pi], $stock[$pi] - 1];
+            $minStock[$pi] = max($minStock[$pi], (int) $stock[$pi] + 2);
         }
         if ($adjust) {
             $tsKk = $dayTs(7, '21:30');

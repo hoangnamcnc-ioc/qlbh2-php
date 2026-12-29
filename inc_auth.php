@@ -64,6 +64,13 @@ function refreshUserSession(): void
     }
     $_SESSION['mk'] = $dau;
 
+    // Chua gan chi nhanh ma cua hang chi co mot chi nhanh dang hoat dong: lam viec tai chi nhanh do, khong bat di gan.
+    if (!$fresh['branch_id']) {
+        $cn = db()->prepare('SELECT MIN(id) FROM branches WHERE tenant_id = ? AND is_active = 1 HAVING COUNT(*) = 1');
+        $cn->execute([$fresh['tenant_id']]);
+        $fresh['branch_id'] = $cn->fetchColumn() ?: null;
+    }
+
     $_SESSION['user']['role'] = $fresh['role'];
     $_SESSION['user']['branch_id'] = $fresh['branch_id'];
     $_SESSION['user']['tenant_id'] = $fresh['tenant_id'];
@@ -188,17 +195,8 @@ function maybeSendWeeklyReport(array $tenant): void
     }
 
     $pdo = db();
-    $stmt = $pdo->prepare(
-        "SELECT COALESCE(SUM(o.total_amount),0) AS revenue, COUNT(*) AS order_count
-         FROM orders o JOIN branches b ON b.id = o.branch_id
-         WHERE b.tenant_id = ? AND o.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) AND o.status NOT IN ('CANCELLED','DRAFT')"
-    );
-    $stmt->execute([$tenant['id']]);
-    $stats = $stmt->fetch();
-    // Tru hang khach tra lai, cung cach tinh doanh thu voi trang Bao cao.
-    $tra = $pdo->prepare("SELECT COALESCE(SUM(r.refund_amount),0) FROM order_returns r JOIN orders o ON o.id = r.order_id JOIN branches b ON b.id = o.branch_id WHERE b.tenant_id = ? AND r.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)");
-    $tra->execute([$tenant['id']]);
-    $stats['revenue'] = (float) $stats['revenue'] - (float) $tra->fetchColumn();
+    $so = doanhThuThuan($pdo, (int) $tenant['id'], 0, date('Y-m-d H:i:s', time() - 7 * 86400), date('Y-m-d H:i:s'));
+    $stats = ['revenue' => $so['doanh_thu'], 'order_count' => $so['so_don']];
 
     // Khong lam phien chu cua hang neu tuan do khong co hoat dong gi - email rong khong co gia
     // tri, chi nen bao khi co so lieu thuc su de xem.
@@ -236,27 +234,19 @@ function sendDailyReportForTenant(array $tenant): void
 
     $pdo = db();
     $stmt = $pdo->prepare(
-        "SELECT COALESCE(SUM(o.total_amount),0) AS revenue, COUNT(*) AS order_count,
-                COALESCE(SUM(o.total_amount - o.paid_amount),0) AS chua_thu
+        "SELECT COALESCE(SUM(o.total_amount - o.paid_amount),0) AS chua_thu
          FROM orders o JOIN branches b ON b.id = o.branch_id
          WHERE b.tenant_id = ? AND DATE(o.created_at) = CURDATE() AND o.status NOT IN ('CANCELLED','DRAFT')"
     );
     $stmt->execute([$tenant['id']]);
-    $stats = $stmt->fetch();
-    // Tru hang khach tra lai, cung cach tinh doanh thu voi trang Bao cao.
-    $tra = $pdo->prepare("SELECT COALESCE(SUM(r.refund_amount),0) FROM order_returns r JOIN orders o ON o.id = r.order_id JOIN branches b ON b.id = o.branch_id WHERE b.tenant_id = ? AND DATE(r.created_at) = CURDATE()");
-    $tra->execute([$tenant['id']]);
-    $stats['revenue'] = (float) $stats['revenue'] - (float) $tra->fetchColumn();
+    $so = doanhThuThuan($pdo, (int) $tenant['id'], 0, date('Y-m-d 00:00:00'), date('Y-m-d 23:59:59'));
+    $stats = ['revenue' => $so['doanh_thu'], 'order_count' => $so['so_don'], 'chua_thu' => $stmt->fetchColumn()];
 
     if ((int) $stats['order_count'] > 0) {
-        $topStmt = $pdo->prepare(
-            "SELECT p.name, SUM(oi.quantity) AS sl
-             FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN branches b ON b.id = o.branch_id
-             JOIN products p ON p.id = oi.product_id
-             WHERE b.tenant_id = ? AND DATE(o.created_at) = CURDATE() AND o.status NOT IN ('CANCELLED','DRAFT')
-             GROUP BY oi.product_id ORDER BY sl DESC LIMIT 5"
-        );
-        $topStmt->execute([$tenant['id']]);
+        [$dk, $ts] = phamViDonHang((int) $tenant['id'], 0);
+        $ky = [date('Y-m-d 00:00:00'), date('Y-m-d 23:59:59'), ...$ts];
+        $topStmt = $pdo->prepare('SELECT p.name, SUM(h.sl) AS sl FROM ' . sqlHangBanThuan($dk) . ' h JOIN products p ON p.id = h.product_id GROUP BY h.product_id, p.name HAVING sl > 0 ORDER BY sl DESC LIMIT 5');
+        $topStmt->execute([...$ky, ...$ky]);
         $topLines = '';
         foreach ($topStmt->fetchAll() as $t) {
             $topLines .= '- ' . $t['name'] . ': ' . fmtQty($t['sl']) . "\n";

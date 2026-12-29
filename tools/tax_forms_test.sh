@@ -22,7 +22,7 @@ chk() { # chk <ten> <url> <chuoi phai co>
   if [ "$code" = 200 ] && ! echo "$out" | grep -qE 'Fatal error|Warning:|Notice:|Deprecated:|Parse error|Uncaught' && echo "$out" | grep -q "$3"; then ok=$((ok+1)); echo "  dat   $1"; else bad=$((bad+1)); echo "  HONG  $1 (http $code)"; echo "$out" | grep -E 'Fatal error|Warning:|Notice:|Uncaught' | head -3; fi
 }
 Y=$(date +%Y)
-for m in tonghop sansang dubao 01tkn 01cnkd 02qtt giam43 thumua ddkd bkstk bkhtk; do chk "mau $m" "to_khai_thue.php?mau=$m&nam=$Y&quy=2" "Tờ khai thuế hộ kinh doanh"; done
+for m in tonghop sansang dubao 01tkn 01cnkd 02qtt giam20 giam43 thumua ddkd bkstk bkhtk; do chk "mau $m" "to_khai_thue.php?mau=$m&nam=$Y&quy=2" "Tờ khai thuế hộ kinh doanh"; done
 chk "01cnkd co ma chi tieu" "to_khai_thue.php?mau=01cnkd&nam=$Y&quy=1" "Tổng cộng"
 chk "02qtt co chi tieu 13" "to_khai_thue.php?mau=02qtt&nam=$Y" "[13]"
 chk "in tờ khai" "to_khai_thue.php?mau=01cnkd&nam=$Y&quy=1&in=1" "CỘNG HÒA"

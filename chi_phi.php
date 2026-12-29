@@ -24,20 +24,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $method = array_key_exists($_POST['payment_method'] ?? '', $pttt) ? $_POST['payment_method'] : 'BANK_TRANSFER';
         $deduct = !empty($_POST['deductible']) ? 1 : 0;
         $hasDoc = !empty($_POST['has_document']) ? 1 : 0;
-        $branchId = effectiveBranchId($currentUser);
+        $branchId = chiNhanhGhiPhieu($currentUser);
         if ($amount <= 0) {
             $error = 'Số tiền phải lớn hơn 0';
         } elseif ($reason === '') {
             $error = 'Vui lòng nhập nội dung chi';
         } elseif (!$branchId) {
-            $error = 'Tài khoản chưa được gán chi nhánh';
+            $error = LOI_CHUA_CO_CHI_NHANH;
         } else {
             $code = 'PC' . substr((string) (int) round(microtime(true) * 1000), -8);
             $pdo->prepare(
                 'INSERT INTO cashbook_entries (code, branch_id, type, amount, reason, payment_method, created_by_id, expense_group, deductible, has_document)
                  VALUES (?,?,?,?,?,?,?,?,?,?)'
             )->execute([$code, $branchId, 'PAYMENT', $amount, $reason, $method, $currentUser['id'], $group, $deduct, $hasDoc]);
-            logActivity('EXPENSE_ADD', "$code $amount $group");
+            logActivity('EXPENSE_ADD', "$code: " . money($amount) . ', ' . $nhom[$group] . ', ' . $reason);
             redirect('chi_phi.php?ok=1');
         }
     } elseif ($action === 'classify') {
@@ -58,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $hasDoc = !empty($_POST['has_document']) ? 1 : 0;
             $pdo->prepare('UPDATE cashbook_entries SET expense_group = ?, deductible = ?, has_document = ? WHERE id = ?')
                 ->execute([$group, $deduct, $hasDoc, $id]);
-            logActivity('EXPENSE_CLASSIFY', $en['code'] . ' ' . ($group ?? '-') . ' ' . ($deduct === null ? '?' : $deduct));
+            logActivity('EXPENSE_CLASSIFY', $en['code'] . ': ' . ($nhom[$group] ?? 'chưa chọn loại') . ($deduct === null ? '' : ($deduct ? ', được trừ' : ', không được trừ')));
             redirect('chi_phi.php?' . http_build_query(array_intersect_key($_GET, array_flip(['from', 'to', 'f']))) . '&ok=1');
         }
     } elseif ($action === 'lock' && hasRole('ADMIN')) {
@@ -142,7 +142,7 @@ if (isset($_GET['export'])) {
             $en['deductible'] === null ? 'Chưa phân loại' : ((int) $en['deductible'] === 1 ? 'Được trừ' : 'Không được trừ'), (int) $en['has_document'] ? 'Có' : 'Chưa'];
     }
     $x[] = ['', '', '', '', 'Tổng được trừ', (string) round($tong['duoc_tru']), '', ''];
-    logActivity('EXPORT_EXPENSES', "$from $to");
+    logActivity('EXPORT_EXPENSES', "tu=$from den=$to");
     downloadXlsx($x, 'chi_phi_' . $from . '_' . $to . '.xlsx');
     exit;
 }
@@ -188,30 +188,38 @@ $qs = static fn(array $extra = []) => http_build_query(array_merge(['from' => $f
 </div>
 <?php endif; ?>
 
-<div class="card" style="margin-bottom:16px;">
+<div class="card" id="ghi-chi" style="margin-bottom:16px;">
   <div style="font-weight:600;margin-bottom:10px;">Ghi khoản chi mới</div>
   <form method="post" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end;">
     <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="add">
-    <div><label>Nội dung</label><input class="input" name="reason" placeholder="Tiền thuê tháng 11" required></div>
-    <div><label>Số tiền</label><input class="input" name="amount" type="number" min="1" step="1" required></div>
-    <div><label>Nhóm chi phí</label><select name="expense_group"><?php foreach ($nhom as $k => $v): ?><option value="<?= e($k) ?>"><?= e($v) ?></option><?php endforeach; ?></select></div>
+    <div><label>Nội dung</label><input class="input" name="reason" maxlength="255" placeholder="Tiền thuê tháng 11" value="<?= e(mb_substr((string) ($_GET['reason'] ?? ''), 0, 255)) ?>" required></div>
+    <div><label>Số tiền</label><input class="input" name="amount" type="number" min="1" step="1" value="<?= (int) ($_GET['amount'] ?? 0) ?: '' ?>" required></div>
+    <?= oChiNhanhGhiPhieu($currentUser, 'Chi từ quỹ chi nhánh', 0, '') ?>
+    <div><label>Nhóm chi phí</label><select name="expense_group"><?php foreach ($nhom as $k => $v): ?><option value="<?= e($k) ?>"<?= ($_GET['expense_group'] ?? '') === $k ? ' selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?></select></div>
     <div><label>Hình thức trả</label><select name="payment_method"><?php foreach ($pttt as $k => $v): ?><option value="<?= e($k) ?>" <?= $k === 'BANK_TRANSFER' ? 'selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?></select></div>
     <div><label><input type="checkbox" name="deductible" value="1" checked> Được trừ khi tính thuế</label>
          <label><input type="checkbox" name="has_document" value="1"> Có hóa đơn, chứng từ</label></div>
     <div><button class="btn" type="submit">Ghi chi phí</button></div>
   </form>
+  <details style="margin-top:12px;font-size:13px;"><summary style="cursor:pointer;">Khoản nào không được trừ?</summary>
+    <ul class="muted" style="margin:8px 0 0;padding-left:18px;line-height:1.7;">
+      <li>Không liên quan kinh doanh, chi tiêu của gia đình, nhà ở và xe đứng tên cá nhân.</li>
+      <li>Không có hóa đơn, chứng từ; hoặc trả tiền mặt từ 5 triệu đồng một lần (phải chuyển khoản, quẹt thẻ, quét mã).</li>
+      <li>Lương của chủ hộ và thành viên trong hộ (riêng bảo hiểm bắt buộc vẫn được trừ); lương đã ghi sổ mà chưa trả.</li>
+      <li>Tiền phạt vi phạm hành chính; khấu hao vượt mức quy định; tiền thuế GTGT, TNCN của chính hộ kinh doanh.</li>
+    </ul><div class="muted" style="margin-top:6px;">Theo Nghị định 68/2026/NĐ-CP Điều 6. Trường hợp chưa rõ, hãy hỏi kế toán hoặc cơ quan thuế.</div></details>
 </div>
 
 <?php if ($filter): ?><p style="font-size:13px;">Đang lọc: <b><?= ['todo' => 'chưa phân loại', 'nodoc' => 'thiếu chứng từ', 'warn' => 'có cảnh báo'][$filter] ?></b> · <a href="chi_phi.php?<?= e($qs()) ?>">Bỏ lọc</a></p><?php endif; ?>
 <div style="overflow-x:auto;" class="card">
-  <table>
+  <table class="xep-dt">
     <thead><tr><th>Ngày</th><th>Nội dung</th><th style="text-align:right;">Số tiền</th><th>Hình thức</th><th>Phân loại</th><th></th></tr></thead>
     <tbody>
     <?php if (!$rows): ?><tr><td colspan="6" class="muted" style="text-align:center;padding:24px;">Không có khoản chi nào trong kỳ này.</td></tr><?php endif; ?>
     <?php foreach ($rows as $en): $khoa = kyDaKhoa($en['created_at']); ?>
       <tr>
         <td style="white-space:nowrap;"><?= e(date('d/m/Y', strtotime($en['created_at']))) ?><div class="muted" style="font-size:11px;"><?= e($en['code']) ?></div></td>
-        <td><?= e($en['reason']) ?><div class="muted" style="font-size:11px;"><?= e($en['branch_name']) ?></div>
+        <td class="xep-ten"><?= e($en['reason']) ?><div class="muted" style="font-size:11px;"><?= e($en['branch_name']) ?></div>
           <?php foreach ($canhBao[$en['id']] ?? [] as $w): ?><div style="font-size:12px;color:#b45309;margin-top:2px;">⚠ <?= e($w) ?></div><?php endforeach; ?>
           <?php if ($en['deductible'] !== null && (int) $en['deductible'] === 1 && !(int) $en['has_document']): ?><div style="font-size:12px;color:#92400e;">Chưa có hóa đơn, chứng từ</div><?php endif; ?></td>
         <td style="text-align:right;white-space:nowrap;font-weight:600;"><?= money($en['amount']) ?></td>

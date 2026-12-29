@@ -42,8 +42,8 @@ require_once __DIR__ . '/inc_header.php';
 <a href="settings.php" class="muted" style="font-size:14px;">← Cấu hình</a>
 <h1 style="font-size:24px;font-weight:600;margin:8px 0 8px;">Hạng thẻ khách hàng</h1>
 <p class="muted" style="margin:0 0 16px;font-size:13px;">
-  Khai báo các mốc chi tiêu để tự động xếp hạng khách hàng (theo tổng chi tiêu tích lũy, không tính
-  đơn đã hủy). Chiết khấu theo hạng được <b>tự động áp dụng tại POS</b> khi chọn khách hàng — nếu
+  Khai báo các mốc chi tiêu để tự động xếp hạng khách hàng (theo tổng tiền đã mua, trừ đơn hủy
+  và hàng trả lại). Chiết khấu theo hạng được <b>tự động áp dụng tại POS</b> khi chọn khách hàng — nếu
   khách vừa có chiết khấu riêng (khai báo ở trang khách hàng) vừa đủ điều kiện lên hạng, hệ thống
   lấy mức chiết khấu cao hơn trong 2 mức đó (không cộng dồn cả hai).
 </p>
@@ -61,7 +61,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="bang-gon">
     <thead><tr><th>Tên hạng</th><th class="text-right">Chi tiêu tối thiểu</th><th class="text-right">Chiết khấu</th><th class="text-center">Trạng thái</th><th></th></tr></thead>
     <tbody>
       <?php if (!$tiers): ?><tr><td colspan="5" class="text-center muted" style="padding:24px;">Chưa có hạng thẻ nào.</td></tr><?php endif; ?>
@@ -69,7 +69,7 @@ require_once __DIR__ . '/inc_header.php';
         <tr>
           <td><?= e($t['name']) ?></td>
           <td class="text-right"><?= money($t['min_spend']) ?></td>
-          <td class="text-right"><?= number_format((float) $t['discount_percent'], 1) ?>%</td>
+          <td class="text-right"><?= soVn((float) $t['discount_percent'], 1) ?>%</td>
           <td class="text-center">
             <?php if ($t['is_active']): ?><span class="badge badge-green">Đang dùng</span><?php else: ?><span class="badge badge-gray">Đã tắt</span><?php endif; ?>
           </td>

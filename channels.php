@@ -127,7 +127,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt">
     <thead>
       <tr><th>Tên kênh</th><th>Loại</th><th>Gian hàng</th><th class="text-right">Số đơn</th><th class="text-center">Trạng thái</th><th></th></tr>
     </thead>
@@ -175,7 +175,7 @@ require_once __DIR__ . '/inc_header.php';
   </form>
 </div>
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="bang-gon">
     <thead><tr><th>Tên nguồn</th><th class="text-right">Số đơn</th><th class="text-center">Trạng thái</th><th></th></tr></thead>
     <tbody>
       <?php if (!$sources): ?><tr><td colspan="4" class="text-center muted" style="padding:24px;">Chưa có nguồn bán hàng nào.</td></tr><?php endif; ?>

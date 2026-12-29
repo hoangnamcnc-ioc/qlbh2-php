@@ -8,7 +8,8 @@ $tenantId = currentTenantId();
 
 $sql = 'SELECT c.*, g.name AS group_name,
         (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id AND o.status NOT IN ("CANCELLED","DRAFT")) AS order_count,
-        (SELECT COALESCE(SUM(o.total_amount),0) FROM orders o WHERE o.customer_id = c.id AND o.status NOT IN ("CANCELLED","DRAFT")) AS total_spent
+        (SELECT COALESCE(SUM(o.total_amount),0) FROM orders o WHERE o.customer_id = c.id AND o.status NOT IN ("CANCELLED","DRAFT"))
+        - (SELECT COALESCE(SUM(r.refund_amount),0) FROM order_returns r JOIN orders o ON o.id = r.order_id WHERE o.customer_id = c.id) AS total_spent
         FROM customers c LEFT JOIN customer_groups g ON g.id = c.group_id';
 $where = ['c.tenant_id = ?'];
 $params = [$tenantId];
@@ -60,7 +61,7 @@ $customers = $stmt->fetchAll();
 </form>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="1">
     <thead>
       <tr>
         <th>Mã KH</th><th>Tên khách hàng</th><th>SĐT</th><th>Nhóm</th>

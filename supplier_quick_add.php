@@ -34,7 +34,7 @@ if ($name === '') {
     traLoi(['error' => 'Vui lòng nhập tên nhà cung cấp'], 400);
 }
 if ($taxCode === null) {
-    traLoi(['error' => 'Mã số thuế bắt buộc nhập, gồm 10 số (hoặc 13 số: 10 số + 3 số chi nhánh)'], 400);
+    traLoi(['error' => LOI_MA_SO_THUE], 400);
 }
 if ($address === '') {
     traLoi(['error' => 'Vui lòng nhập địa chỉ nhà cung cấp'], 400);

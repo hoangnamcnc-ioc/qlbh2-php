@@ -11,9 +11,10 @@ $tenantId = currentTenantId();
 $variantId = (int) ($_POST['variant_id'] ?? 0);
 $productId = (int) ($_POST['product_id'] ?? 0);
 
-$ownVariant = $pdo->prepare('SELECT id FROM product_variants WHERE id = ? AND tenant_id = ?');
+$ownVariant = $pdo->prepare('SELECT sku, name FROM product_variants WHERE id = ? AND tenant_id = ?');
 $ownVariant->execute([$variantId, $tenantId]);
-if (!$ownVariant->fetch()) {
+$bienThe = $ownVariant->fetch();
+if (!$bienThe) {
     redirect('product_form.php?id=' . $productId);
 }
 
@@ -35,5 +36,6 @@ if (!$coLichSu) {
 if ($coLichSu) {
     $pdo->prepare('UPDATE product_variants SET is_active = 0 WHERE id = ?')->execute([$variantId]);
 }
+logActivity('VARIANT_DELETE', $bienThe['sku'] . ' ' . $bienThe['name'] . ($coLichSu ? ': ngừng bán (đã có lịch sử)' : ': xóa'));
 
 redirect('product_form.php?id=' . $productId);

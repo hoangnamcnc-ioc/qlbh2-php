@@ -45,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $rm = trim((string) ($_POST['ip'] ?? ''));
                 setSetting('attendance_allowed_ips', implode(',', array_filter($ips, static fn($x) => $x !== $rm)));
             }
-            logActivity('ATTENDANCE_IP_LOCK_CONFIG', $action);
+            logActivity('ATTENDANCE_IP_LOCK_CONFIG', ['ip_toggle' => !empty($_POST['enabled']) ? 'bật' : 'tắt', 'ip_add' => 'thêm mạng', 'ip_remove' => 'bỏ mạng'][$action]);
         }
         redirect('attendance.php?ip=1');
     }
@@ -58,9 +58,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'delete') {
         $id = (int) ($_POST['id'] ?? 0);
-        $pdo->prepare('DELETE FROM attendance WHERE id = ? AND tenant_id = ? AND user_id = ?')
-            ->execute([$id, $tenantId, $userId]);
-        logActivity('ATTENDANCE_DELETE', "id=$id");
+        $st = $pdo->prepare('SELECT work_date FROM attendance WHERE id = ? AND tenant_id = ? AND user_id = ?');
+        $st->execute([$id, $tenantId, $userId]);
+        if ($ngayCong = $st->fetchColumn()) {
+            $pdo->prepare('DELETE FROM attendance WHERE id = ?')->execute([$id]);
+            logActivity('ATTENDANCE_DELETE', "user_id=$userId date=$ngayCong");
+        }
         redirect('attendance.php?user_id=' . $userId . '&thang=' . urlencode($_POST['thang'] ?? ''));
     }
 
@@ -228,16 +231,16 @@ document.getElementById('gpsSetHere').addEventListener('click', function () {
       <div><label style="display:block;font-size:12px;margin-bottom:2px;">Tháng</label><input type="month" name="thang" value="<?= e($thang) ?>" class="input" onchange="this.form.submit()"></div>
     </form>
   </div>
-  <table style="margin-top:12px;">
+  <table class="xep-dt" style="margin-top:12px;">
     <thead><tr><th>Ngày</th><th>Giờ vào</th><th>Giờ ra</th><th class="text-right">Số giờ</th><th>Ghi chú</th><th></th></tr></thead>
     <tbody>
       <?php if (!$rows): ?><tr><td colspan="6" class="muted" style="text-align:center;padding:24px;">Chưa có dữ liệu chấm công trong tháng này.</td></tr><?php endif; ?>
       <?php foreach ($rows as $r): ?>
         <tr>
-          <td><?= date('d/m/Y', strtotime($r['work_date'])) ?></td>
+          <td class="xep-ten"><?= date('d/m/Y', strtotime($r['work_date'])) ?></td>
           <td class="muted"><?= e($r['time_in'] ? substr($r['time_in'], 0, 5) : '—') ?></td>
           <td class="muted"><?= e($r['time_out'] ? substr($r['time_out'], 0, 5) : '—') ?></td>
-          <td class="text-right"><?= number_format(tinhGioCong($r['time_in'], $r['time_out']), 1) ?></td>
+          <td class="text-right"><?= soVn(tinhGioCong($r['time_in'], $r['time_out']), 1) ?></td>
           <td class="muted"><?= e($r['note'] ?: '—') ?></td>
           <td class="text-right">
             <form method="post" onsubmit="return confirm('Xóa bản ghi chấm công này?');">
@@ -253,7 +256,7 @@ document.getElementById('gpsSetHere').addEventListener('click', function () {
       <?php endforeach; ?>
     </tbody>
     <?php if ($rows): ?>
-      <tfoot><tr style="border-top:1px solid #e2e8f0;"><td colspan="3" style="font-weight:700;">Tổng giờ công tháng</td><td class="text-right" style="font-weight:700;"><?= number_format($tongGio, 1) ?></td><td colspan="2"></td></tr></tfoot>
+      <tfoot><tr style="border-top:1px solid #e2e8f0;"><td colspan="3" style="font-weight:700;">Tổng giờ công tháng</td><td class="text-right" style="font-weight:700;"><?= soVn($tongGio, 1) ?></td><td colspan="2"></td></tr></tfoot>
     <?php endif; ?>
   </table>
 </div>

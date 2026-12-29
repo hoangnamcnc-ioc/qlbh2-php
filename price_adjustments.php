@@ -47,6 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare('UPDATE product_variants SET cost_price = ? WHERE id = ?')->execute([$newCost, $variantId]);
         } else {
             $pdo->prepare('UPDATE products SET cost_price = ? WHERE id = ?')->execute([$newCost, $productId]);
+            capNhatGiaVonCombo($pdo, $productId);
         }
         $pdo->commit();
         } catch (Throwable $ex) {
@@ -97,7 +98,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Sản phẩm</th><th class="text-right">Giá vốn cũ</th><th class="text-right">Giá vốn mới</th><th>Lý do</th><th>Người thực hiện</th><th>Ngày</th></tr></thead>
     <tbody>
       <?php if (!$adjustments): ?>

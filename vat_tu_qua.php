@@ -30,16 +30,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Quà tặng cần mốc hóa đơn lớn hơn 0.';
         } else {
             $pdo->prepare('INSERT INTO auto_deduct_rules (tenant_id, kind, product_id, qty, min_total) VALUES (?,?,?,?,?)')->execute([$tenantId, $kind, $pid, $qty, $min]);
-            logActivity('AUTO_RULE_ADD', "$kind p=$pid qty=$qty min=$min");
+            logActivity('AUTO_RULE_ADD', "product_id=$pid qty=" . fmtQty($qty) . ($kind === 'GIFT' ? " min=$min" : ' mỗi đơn'));
             redirect('vat_tu_qua.php?tab=' . ($kind === 'GIFT' ? 'gift' : 'consumable') . '&ok=1');
         }
         $tab = $kind;
     } elseif ($action === 'toggle' || $action === 'delete') {
         $id = (int) ($_POST['id'] ?? 0);
-        if ($action === 'toggle') {
-            $pdo->prepare('UPDATE auto_deduct_rules SET is_active = 1 - is_active WHERE id = ? AND tenant_id = ?')->execute([$id, $tenantId]);
-        } else {
-            $pdo->prepare('DELETE FROM auto_deduct_rules WHERE id = ? AND tenant_id = ?')->execute([$id, $tenantId]);
+        $st = $pdo->prepare('SELECT product_id, is_active FROM auto_deduct_rules WHERE id = ? AND tenant_id = ?');
+        $st->execute([$id, $tenantId]);
+        if ($dong = $st->fetch()) {
+            $pdo->prepare($action === 'toggle' ? 'UPDATE auto_deduct_rules SET is_active = 1 - is_active WHERE id = ?' : 'DELETE FROM auto_deduct_rules WHERE id = ?')->execute([$id]);
+            logActivity($action === 'toggle' ? 'AUTO_RULE_TOGGLE' : 'AUTO_RULE_DELETE', "product_id={$dong['product_id']}" . ($action === 'delete' ? '' : ($dong['is_active'] ? ' tắt' : ' bật lại')));
         }
         redirect('vat_tu_qua.php?tab=' . ($tab === 'GIFT' ? 'gift' : 'consumable') . '&ok=1');
     }
@@ -95,7 +96,7 @@ $isGift = $tab === 'GIFT';
 </script>
 
 <div class="card" style="overflow-x:auto;max-width:860px;">
-  <table>
+  <table class="xep-dt">
     <thead><tr><th><?= $isGift ? 'Quà tặng' : 'Vật tư' ?></th><th style="text-align:right;">SL mỗi đơn</th><th style="text-align:right;"><?= $isGift ? 'Mốc hóa đơn từ' : 'Đơn từ' ?></th><th style="text-align:right;">Đã trừ tháng này</th><th></th></tr></thead>
     <tbody>
     <?php if (!$rules): ?><tr><td colspan="5" class="muted" style="text-align:center;padding:24px;">Chưa có quy tắc nào.</td></tr><?php endif; ?>

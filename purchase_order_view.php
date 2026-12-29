@@ -66,7 +66,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;margin-bottom:16px;">
-  <table>
+  <table class="bang-gon">
     <thead><tr><th>Sản phẩm</th><th class="text-right">SL đặt</th><th class="text-right">Giá dự kiến</th><th class="text-right">Thành tiền</th></tr></thead>
     <tbody>
       <?php foreach ($items as $it): ?>

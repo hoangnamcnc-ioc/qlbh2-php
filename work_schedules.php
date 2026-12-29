@@ -23,8 +23,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'delete') {
         $id = (int) ($_POST['id'] ?? 0);
-        $pdo->prepare('DELETE FROM work_schedules WHERE id = ? AND tenant_id = ?')->execute([$id, $tenantId]);
-        logActivity('WORK_SCHEDULE_DELETE', "id=$id");
+        $st = $pdo->prepare('SELECT user_id, work_date FROM work_schedules WHERE id = ? AND tenant_id = ?');
+        $st->execute([$id, $tenantId]);
+        if ($lich = $st->fetch()) {
+            $pdo->prepare('DELETE FROM work_schedules WHERE id = ?')->execute([$id]);
+            logActivity('WORK_SCHEDULE_DELETE', "user_id={$lich['user_id']} date={$lich['work_date']}");
+        }
         redirect('work_schedules.php?thang=' . urlencode($_POST['thang'] ?? ''));
     }
 

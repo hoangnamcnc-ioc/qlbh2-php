@@ -121,7 +121,7 @@ if (isset($_GET['export']) && $suggestions) {
 
 <form style="margin-bottom:16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
   <?php if (hasRole('ADMIN', 'MANAGER')): ?>
-    <select name="branch_id" class="input" style="max-width:200px;" onchange="this.form.submit()">
+    <select name="branch_id" aria-label="Chi nhánh" class="input" style="max-width:200px;" onchange="this.form.submit()">
       <?php foreach ($branches as $b): ?>
         <option value="<?= (int) $b['id'] ?>" <?= $branchId === (int) $b['id'] ? 'selected' : '' ?>><?= e($b['name']) ?></option>
       <?php endforeach; ?>
@@ -150,7 +150,7 @@ if (isset($_GET['export']) && $suggestions) {
 <?php endif; ?>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="1">
     <thead>
       <tr>
         <th>SKU</th><th>Sản phẩm</th><th>NCC gần nhất</th><th class="text-right">Tồn hiện có</th>

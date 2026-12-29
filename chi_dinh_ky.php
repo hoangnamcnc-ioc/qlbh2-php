@@ -61,25 +61,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $pdo->prepare('INSERT INTO recurring_expenses (tenant_id, branch_id, name, amount, day_of_month, expense_group, payment_method, deductible, created_by_id) VALUES (?,?,?,?,?,?,?,?,?)')
                 ->execute([$tenantId, $branch, $name, $amount, $day, $group, $method, !empty($_POST['deductible']) ? 1 : 0, $currentUser['id']]);
-            logActivity('RECURRING_ADD', $name);
+            logActivity('RECURRING_ADD', $name . ', ' . money($amount) . "/tháng, ngày $day");
             redirect('chi_dinh_ky.php?ok=1');
         }
     } elseif ($action === 'toggle' || $action === 'delete') {
         $id = (int) ($_POST['id'] ?? 0);
-        if ($action === 'toggle') {
-            $pdo->prepare('UPDATE recurring_expenses SET is_active = 1 - is_active WHERE id = ? AND tenant_id = ?')->execute([$id, $tenantId]);
-        } else {
-            $own = $pdo->prepare('SELECT COUNT(*) FROM recurring_expenses WHERE id = ? AND tenant_id = ?');
-            $own->execute([$id, $tenantId]);
-            if ((int) $own->fetchColumn() === 1) {
+        $own = $pdo->prepare('SELECT name, amount, is_active FROM recurring_expenses WHERE id = ? AND tenant_id = ?');
+        $own->execute([$id, $tenantId]);
+        if ($khoan = $own->fetch()) {
+            if ($action === 'toggle') {
+                $pdo->prepare('UPDATE recurring_expenses SET is_active = 1 - is_active WHERE id = ?')->execute([$id]);
+            } else {
                 $pdo->prepare('DELETE FROM recurring_runs WHERE recurring_id = ?')->execute([$id]);
-                $pdo->prepare('DELETE FROM recurring_expenses WHERE id = ? AND tenant_id = ?')->execute([$id, $tenantId]);
+                $pdo->prepare('DELETE FROM recurring_expenses WHERE id = ?')->execute([$id]);
             }
+            logActivity($action === 'toggle' ? 'RECURRING_TOGGLE' : 'RECURRING_DELETE', $khoan['name'] . ', ' . money((float) $khoan['amount']) . ($action === 'delete' ? '' : ($khoan['is_active'] ? ': tạm dừng' : ': bật lại')));
         }
         redirect('chi_dinh_ky.php?ok=1');
     } elseif ($action === 'run') {
         $n = $taoThang();
-        logActivity('RECURRING_RUN', "$thang $n");
+        logActivity('RECURRING_RUN', "tháng $thang: $n phiếu chi");
         redirect('chi_dinh_ky.php?ok=' . urlencode($n > 0 ? "Đã tạo $n phiếu chi tháng $thang." : "Tháng $thang không còn khoản nào cần tạo."));
     } elseif ($action === 'run_one') {
         $n = $taoThang((int) ($_POST['id'] ?? 0));
@@ -102,9 +103,9 @@ echo thanhTabNghiepVu('ketoan');
 <?php if (!empty($_GET['ok'])): ?><div class="alert alert-success"><?= $_GET['ok'] === '1' ? 'Đã lưu.' : e((string) $_GET['ok']) ?></div><?php endif; ?>
 
 <div class="card" style="margin-bottom:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;">
-  <div>Tháng <b><?= e($thang) ?></b>: tổng các khoản đang bật <b><?= money($tongThang) ?></b>, còn <b style="color:<?= $chua ? '#d97706' : '#059669' ?>;"><?= $chua ?></b> khoản chưa tạo.</div>
+  <div>Tháng <b><?= e(date('m/Y', strtotime("$thang-01"))) ?></b>: tổng các khoản đang bật <b><?= money($tongThang) ?></b>, còn <b style="color:<?= $chua ? '#d97706' : '#059669' ?>;"><?= $chua ?></b> khoản chưa tạo.</div>
   <form method="post" style="margin:0;"><input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="run">
-    <button class="btn" type="submit" <?= $chua ? '' : 'disabled' ?> onclick="return confirm('Tạo <?= $chua ?> phiếu chi cho tháng <?= e($thang) ?>?');">Tạo chi phí tháng này</button></form>
+    <button class="btn" type="submit" <?= $chua ? '' : 'disabled' ?> onclick="return confirm('Tạo <?= $chua ?> phiếu chi cho tháng <?= e(date('m/Y', strtotime("$thang-01"))) ?>?');">Tạo chi phí tháng này</button></form>
 </div>
 
 <div class="card" style="margin-bottom:16px;">
@@ -123,8 +124,8 @@ echo thanhTabNghiepVu('ketoan');
 </div>
 
 <div class="card" style="overflow-x:auto;">
-  <table>
-    <thead><tr><th>Khoản chi</th><th>Nhóm</th><th>Chi nhánh</th><th style="text-align:right;">Số tiền</th><th>Tháng <?= e($thang) ?></th><th></th></tr></thead>
+  <table class="xep-dt" data-ten="0">
+    <thead><tr><th>Khoản chi</th><th>Nhóm</th><th>Chi nhánh</th><th style="text-align:right;">Số tiền</th><th>Tháng <?= e(date('m/Y', strtotime("$thang-01"))) ?></th><th></th></tr></thead>
     <tbody>
     <?php if (!$items): ?><tr><td colspan="6" class="muted" style="text-align:center;padding:24px;">Chưa có khoản chi định kỳ nào.</td></tr><?php endif; ?>
     <?php foreach ($items as $r): $on = (int) $r['is_active'] === 1; ?>

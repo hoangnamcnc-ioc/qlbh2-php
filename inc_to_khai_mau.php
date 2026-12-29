@@ -73,19 +73,18 @@ function tkMauCnkd(array $nnt, int $nam, int $quy, array $f, ?int $first, string
     $cols = [tkCol('STT', '[08]'), tkCol('Nhóm ngành nghề', '[09]'), tkCol('Mã chỉ tiêu', '[10]'), tkCol('Tổng doanh thu', '[11]', true), tkCol('Trong đó: doanh thu không chịu thuế GTGT', '[12]', true),
         tkCol('Trong đó: doanh thu chịu thuế suất 0%', '[13]', true), tkCol('Số thuế phải nộp', '[14]', true), tkCol('Doanh thu chịu thuế', '[15]', true),
         tkCol('Doanh thu được trừ để xác định doanh thu tính thuế', '[16]', true), tkCol('Số thuế phải nộp', '[17]', true)];
-    $nhom = [['1.1', 'Phân phối, cung cấp hàng hóa', '(a)', true], ['1.2', 'Dịch vụ, xây dựng không bao thầu nguyên vật liệu', '(b)', false], ['1.3', 'Hoạt động cho thuê tài sản trừ bất động sản', '(c)', false],
-        ['1.4', 'Sản xuất, vận tải, dịch vụ có gắn với hàng hóa, xây dựng có bao thầu nguyên vật liệu', '(d)', false],
-        ['1.5', 'Hoạt động cung cấp sản phẩm nội dung thông tin số về giải trí, trò chơi điện tử, phim số, ảnh số, nhạc số, quảng cáo số', '(đ)', false], ['1.6', 'Hoạt động kinh doanh khác', '(e)', false]];
     $rows = [['type' => 'group', 'cells' => ['I. Hoạt động sản xuất, kinh doanh hàng hóa, cung cấp dịch vụ có địa điểm kinh doanh cố định (1. Trụ sở kinh doanh)']]];
-    foreach ($nhom as [$stt, $ten, $ch, $co]) {
-        $rows[] = ['type' => 'row', 'cells' => [$stt, $ten, $ch, $co ? $m($f['total']) : 0, $co ? $m($f['exempt']) : 0, 0, $co ? $m($f['vat']) : 0, $co ? $m($f['base']) : 0, $co ? $m($f['ded']) : 0, $co ? $m($f['pit']) : 0]];
+    $stt = 0;
+    foreach (nhomNganhThue() as $k => $n) {
+        $x = $f['nhom'][$k];
+        $rows[] = ['type' => 'row', 'cells' => ['1.' . ++$stt, $n['ten'], $n['ma'], $m($x['doanh_thu']), $m($x['mien']), 0, $m($x['gtgt']), $m($x['chiu']), $m($x['tru']), $m($x['tncn'])]];
     }
     $rows[] = ['type' => 'group', 'cells' => ['II. Hoạt động kinh doanh trên nền tảng thương mại điện tử, nền tảng số khác không có chức năng đặt hàng trực tuyến và chức năng thanh toán: hộ tự bổ sung nếu có']];
     $rows[] = ['type' => 'group', 'cells' => ['III. Hoạt động cấp hóa đơn điện tử có mã của cơ quan thuế theo từng lần phát sinh: không áp dụng cho kỳ khai theo quý']];
     $rows[] = ['type' => 'total', 'cells' => ['IV', 'Tổng cộng', '[18]', $m($f['total']), $m($f['exempt']), 0, $m($f['vat']), $m($f['base']), $m($f['ded']), $m($f['pit'])]];
     $rows[] = ['type' => 'sum', 'cells' => ['V', 'Số thuế được miễn', '[19]', '', '', '', 0, '', '', 0]];
     $rows[] = ['type' => 'total', 'cells' => ['VI', 'Số thuế còn phải nộp', '[20]', '', '', '', $m($f['vat']), '', '', $m($f['pit'])]];
-    $notes = ['Bản điền sẵn từ đơn hàng đã ghi sổ (doanh thu thuần, đã trừ hàng trả lại) để đối chiếu và nhập vào ứng dụng kê khai của cơ quan thuế. Cửa hàng được xếp vào nhóm (a) phân phối, cung cấp hàng hóa: GTGT 1%, TNCN 0,5%.'];
+    $notes = ['Bản điền sẵn từ đơn hàng đã ghi sổ (doanh thu thuần, đã trừ hàng trả lại) để đối chiếu và nhập vào ứng dụng kê khai của cơ quan thuế. Doanh thu xếp nhóm theo ngành nghề của từng mặt hàng: hàng hóa bán lại (a) GTGT 1%, TNCN 0,5%; dịch vụ (b) 5%, 2%; hàng tự sản xuất, chế biến (d) 3%, 1,5%. Đổi ngành nghề ở tab "Ước tính & lịch hạn".'];
     if (!$f['liable']) {
         $notes[] = $first === null
             ? 'Doanh thu lũy kế năm ' . $nam . ' chưa vượt 1 tỷ đồng: chưa phải nộp thuế GTGT, TNCN; hộ chỉ nộp thông báo doanh thu năm (Mẫu 01/TKN-CNKD).'
@@ -93,9 +92,10 @@ function tkMauCnkd(array $nnt, int $nam, int $quy, array $f, ?int $first, string
     } elseif ($quy === $first) {
         $notes[] = 'Quý ' . $quy . ' là quý doanh thu lũy kế vượt 1 tỷ đồng: doanh thu tính thuế là doanh thu lũy kế từ đầu năm, các quý sau tính theo từng quý (NĐ 68/2026 Điều 8, 9 đã sửa bởi NĐ 141/2026).';
     }
+    if ($f['vat_giam'] > 0) $notes[] = 'Chỉ tiêu [14] là số thuế GTGT sau khi trừ ' . number_format($f['vat_giam'], 0, ',', '.') . ' đ được giảm 20% mức tỷ lệ % theo NĐ 174/2025/NĐ-CP. Nộp kèm phụ lục "Giảm 20% GTGT (NQ 204)" cùng quý.';
     $notes[] = $nhomThue === '3'
-        ? 'Hộ tính TNCN trên thu nhập: số thuế TNCN [17] là số tạm nộp theo quý = 0,5% × doanh thu tính thuế (NĐ 68/2026 Điều 10 khoản 2 điểm b); cột [16] không có số trừ. Quyết toán cả năm dùng Mẫu 02/CNKD-TNCN-QTT.'
-        : 'Hộ tính TNCN theo % doanh thu: cột [16] là phần 1 tỷ đồng được trừ, tính ở quý đầu tiên phát sinh nghĩa vụ (NĐ 68/2026 Điều 4 khoản 3).';
+        ? 'Hộ tính TNCN trên thu nhập: số thuế TNCN [17] là số tạm nộp theo quý = tỷ lệ % của ngành (hàng hóa 0,5%) × doanh thu tính thuế (NĐ 68/2026 Điều 10 khoản 2 điểm b); cột [16] không có số trừ. Quyết toán cả năm dùng Mẫu 02/CNKD-TNCN-QTT.'
+        : 'Hộ tính TNCN theo % doanh thu: cột [16] là phần 1 tỷ đồng được trừ, tính ở quý đầu tiên phát sinh nghĩa vụ; nhiều ngành thì trừ vào ngành có tỷ lệ cao trước (NĐ 68/2026 Điều 4 khoản 3).';
     $notes[] = 'Chưa có dữ liệu trong phần mềm: doanh thu theo từng địa điểm kinh doanh, hoạt động trên sàn không có chức năng thanh toán, thuế tiêu thụ đặc biệt, tài nguyên, bảo vệ môi trường (mục B, C; dùng sổ S3a), số thuế được miễn, phần D. Hộ tự bổ sung khi nhập vào ứng dụng của cơ quan thuế.';
     $con = $f['liable'] && $nhomThue === '2' ? max(0.0, 1000000000 - $f['ded']) : 0.0;
     return tkRep($nnt, '01/CNKD', '(Kèm theo Thông tư số 50/2026/TT-BTC ngày 13/5/2026 của Bộ trưởng Bộ Tài chính)', 'TỜ KHAI THUẾ ĐỐI VỚI HỘ KINH DOANH, CÁ NHÂN KINH DOANH', [
@@ -123,6 +123,8 @@ function tkMauQtt(array $nnt, int $nam, array $d): array
     $r = fn($v) => (int) round($v);
     $R = fn(string $s, string $nd, string $ma, $v, bool $tong = false) => ['type' => $tong ? 'total' : 'row', 'cells' => [$s, $nd, $ma, $v]];
     $c = $d['c'];
+    $g = $d['kho']['gt'];
+    $tien = fn($v) => number_format(round($v), 0, ',', '.');
     $rows = [
         $R('1', 'Doanh thu bán hàng hoá và cung cấp dịch vụ [09] = [09a]+[09b]+[09c]', '[09]', $r($d['rev'])),
         $R('1.1', 'Doanh thu từ hoạt động sản xuất kinh doanh không bao gồm các hoạt động kinh doanh trên nền tảng TMĐT, nền tảng số', '[09a]', $r($d['rev'])),
@@ -161,8 +163,11 @@ function tkMauQtt(array $nnt, int $nam, array $d): array
     $notes = [
         'Bản điền sẵn từ đơn hàng, chi phí, khấu hao đã ghi sổ để đối chiếu và nhập vào ứng dụng kê khai của cơ quan thuế.',
         'Dành cho hộ tính TNCN trên thu nhập tính thuế (doanh thu − chi phí). Thuế suất [12] theo bậc doanh thu cả năm: 15% đến 3 tỷ, 17% trên 3 tỷ đến 50 tỷ, 20% trên 50 tỷ (Luật TNCN Điều 7 khoản 2).',
-        'Số đã tạm nộp [15] là số phần mềm tính theo quý (0,5% × doanh thu tính thuế); nếu đã nộp thực tế khác, hãy sửa theo chứng từ nộp tiền. Số đã khấu trừ [14] là thuế do sàn thương mại điện tử đã khấu trừ, nộp thay (chưa có dữ liệu).',
+        'Số đã tạm nộp [15] là số phần mềm tính theo quý (tỷ lệ % của ngành × doanh thu tính thuế); nếu đã nộp thực tế khác, hãy sửa theo chứng từ nộp tiền. Số đã khấu trừ [14] là thuế do sàn thương mại điện tử đã khấu trừ, nộp thay (chưa có dữ liệu).',
         'Chi phí chỉ gồm khoản đã đánh dấu "được trừ" cùng giá vốn, khấu hao, phân bổ trả trước (đã loại khoản không được trừ, chưa phân loại). Khoản chi từ 5 triệu đồng trả bằng tiền mặt cần chứng từ thanh toán không dùng tiền mặt mới được trừ (NĐ 68/2026 Điều 6).',
+        'Mục [10a] và bảng B lấy từ sổ S2d của cả năm: nhập gồm mua hàng ' . $tien($g['N'] ?? 0) . ', thành phẩm ' . $tien($g['S'] ?? 0) . ', khách trả ' . $tien($g['K'] ?? 0) . ', kiểm kho thừa ' . $tien($g['D'] ?? 0)
+            . '; xuất gồm bán hàng ' . $tien(($g['B'] ?? 0) + ($g['X'] ?? 0)) . ', vật tư và quà tặng ' . $tien($g['V'] ?? 0) . ', nguyên liệu sản xuất ' . $tien($g['L'] ?? 0) . ', trả nhà cung cấp ' . $tien($g['T'] ?? 0) . ', hủy ' . $tien($g['H'] ?? 0) . ', kiểm kho thiếu ' . $tien($g['M'] ?? 0)
+            . '. Hàng hủy và hàng thiếu chưa tính vào chi phí, chỉ được trừ khi có đủ hồ sơ chứng minh tổn thất.',
         'Chưa có dữ liệu trong phần mềm: mục D (hoàn trả, bù trừ nộp thừa), giảm thuế do thiên tai [16], đề nghị hoàn trả [21]–[23], doanh thu sàn không có chức năng thanh toán [09c]. Hộ tự bổ sung.',
     ];
     if ($d['nhom'] !== '3') array_unshift($notes, 'Hộ đang chọn tính TNCN theo % doanh thu: mẫu này không áp dụng cho hộ; số liệu bên dưới chỉ để so sánh với cách tính trên thu nhập.');
@@ -188,8 +193,9 @@ function tkMauQtt(array $nnt, int $nam, array $d): array
 }
 
 /** Mau 01/TKN-CNKD (TT 89/2026): thong bao doanh thu / to khai thue nam. */
-function tkMauTkn(array $nnt, int $nam, float $tong, float $rev, bool $liable, string $nhomThue, float $vat, float $pit, float $ded): array
+function tkMauTkn(array $nnt, int $nam, float $tong, array $caNam): array
 {
+    $pit = $caNam['tong']['tncn'];
     $m = fn($v) => (int) round($v);
     $heads = [2 => 'Tổng doanh thu', 3 => 'Doanh thu không chịu thuế GTGT', 4 => 'Doanh thu chịu thuế suất 0%', 5 => 'Số thuế GTGT phải nộp', 6 => 'Doanh thu chịu thuế TNCN',
         7 => 'Doanh thu được trừ để xác định doanh thu tính thuế', 8 => 'Số thuế TNCN phải nộp', 9 => 'GTGT người nộp thuế trực tiếp nộp', 10 => 'TNCN người nộp thuế trực tiếp nộp',
@@ -197,10 +203,17 @@ function tkMauTkn(array $nnt, int $nam, float $tong, float $rev, bool $liable, s
     $cols = [tkCol('STT'), tkCol('Chỉ tiêu'), tkCol('Mã chỉ tiêu'), tkCol('Nhóm ngành nghề (chỉ áp dụng với mục 1, 2, 5)', '(1)')];
     foreach ($heads as $i => $h) $cols[] = tkCol($h, '(' . $i . ')', true);
     $zero = array_fill(0, 15, 0);
-    $v1 = [$m($rev), $liable ? 0 : $m($rev), 0, $m($vat), $liable ? $m($rev) : 0, $m($ded), $m($pit), 0, 0, 0, 0, $m($vat), $m($pit), 0, 0];
+    $v = fn(array $x) => [$m($x['doanh_thu']), $m($x['mien']), 0, $m($x['gtgt']), $m($x['chiu']), $m($x['tru']), $m($x['tncn']), 0, 0, 0, 0, $m($x['gtgt']), $m($x['tncn']), 0, 0];
+    $v1 = $v($caNam['tong']);
+    // Nhieu nganh nghe thi moi nganh 1 dong (ghi chu chi tieu (1) cua mau)
+    $coDinh = [];
+    foreach (nhomNganhThue() as $k => $n) {
+        if ($caNam['nhom'][$k]['doanh_thu'] == 0.0 && ($k !== 'a' || $tong != 0.0)) continue;
+        $coDinh[] = ['type' => 'row', 'cells' => array_merge([$coDinh ? '' : '1', 'Hoạt động sản xuất, kinh doanh hàng hóa, cung cấp dịch vụ có địa điểm kinh doanh cố định', '[08]', $n['ma']], $v($caNam['nhom'][$k]))];
+    }
     $tn = fn(string $s, string $nd, string $ma, $v) => ['type' => 'span', 'cells' => [$s, $nd, $ma, $v]];
     $rows = [['type' => 'group', 'cells' => ['I  Hoạt động sản xuất, kinh doanh hàng hóa, cung cấp dịch vụ (trừ hoạt động cho thuê bất động sản)']],
-        ['type' => 'row', 'cells' => array_merge(['1', 'Hoạt động sản xuất, kinh doanh hàng hóa, cung cấp dịch vụ có địa điểm kinh doanh cố định', '[08]', '(a)'], $v1)],
+        ...$coDinh,
         ['type' => 'row', 'cells' => array_merge(['2', 'Hoạt động kinh doanh trên nền tảng thương mại điện tử, nền tảng số khác', '[09]', ''], $zero)],
         ['type' => 'row', 'cells' => array_merge(['3', 'Hoạt động đại lý xổ số, bảo hiểm, bán hàng đa cấp', '[10]', ''], $zero)],
         ['type' => 'row', 'cells' => array_merge(['4', 'Hoạt động môi giới', '[11]', ''], $zero)],
@@ -259,14 +272,48 @@ function tkMauTkn(array $nnt, int $nam, float $tong, float $rev, bool $liable, s
     ]);
 }
 
-/** Mau so 01 kem ND 398/2026: giam 30% thue TNCN theo NQ 43/2026/QH16. $dong = [[so thue phai nop, ten dia diem]]. */
+/** Mau so 01 Phu luc III ND 174/2025/ND-CP: giam thue GTGT theo NQ 204/2025/QH15, nop kem to khai 01/CNKD. Ho nop theo ty le % chi khai muc II, muc I danh cho phuong phap khau tru. $f = ket qua tkQuy(). */
+function tkMauGiamGtgt(array $nnt, int $nam, int $quy, array $f, bool $bat): array
+{
+    $dong = [];
+    foreach (nhomNganhThue() as $k => $n) {
+        $x = $f['nhom'][$k];
+        if ($x['dt_giam'] <= 0) continue;
+        $dong[] = ['type' => 'row', 'cells' => [(string) (count($dong) + 1), $n['ten'], (int) round($x['dt_giam']), phanTramThue($n['gtgt']), phanTramThue($n['gtgt'] * (1 - GTGT_GIAM)), (int) $x['gtgt_giam']]];
+    }
+    $tong = [(int) round(array_sum(array_column($f['nhom'], 'dt_giam'))), (int) $f['vat_giam']];
+    if (!$dong) $dong[] = ['type' => 'row', 'cells' => ['1', '', '', '', '', '']];
+    $dong[] = ['type' => 'total', 'cells' => ['', 'Tổng cộng [07], [08]', $tong[0], '', '', $tong[1]]];
+    $notes = ['Nộp kèm tờ khai 01/CNKD cùng quý (NĐ 174/2025/NĐ-CP Điều 1 khoản 6). Chỉ khai hàng hóa, dịch vụ được giảm; doanh thu các nhóm hàng không được giảm vẫn tính đủ tỷ lệ ở tờ khai 01/CNKD.',
+        'Chỉ được giảm khi hóa đơn đã lập có ghi số tiền giảm. Hóa đơn đã lập chưa ghi giảm thì phải xử lý hóa đơn theo quy định rồi mới kê khai điều chỉnh (Điều 1 khoản 5).',
+        'Mức giảm áp dụng cho hàng bán từ 01/7/2025 đến hết 31/12/2026.'];
+    if (!$bat) array_unshift($notes, 'Chưa bật tính giảm: vào tab "Ước tính & lịch hạn", khung "Giảm 20% thuế GTGT" để bật và đánh dấu nhóm hàng không được giảm.');
+    elseif (!$f['liable']) array_unshift($notes, 'Quý ' . $quy . ' chưa phải nộp thuế GTGT nên không có số được giảm.');
+    return tkRep($nnt, 'Mẫu số 01', '(Phụ lục III kèm theo Nghị định số 174/2025/NĐ-CP ngày 30 tháng 6 năm 2025 của Chính phủ)', "GIẢM THUẾ GIÁ TRỊ GIA TĂNG THEO\nNGHỊ QUYẾT SỐ 204/2025/QH15", [
+        'form_label' => 'Mẫu số 01', 'subtitle' => ['(Kèm theo Tờ khai thuế GTGT Kỳ tính thuế: Quý ' . $quy . ' năm ' . $nam . ')'],
+        'header' => ['[01] Tên người nộp thuế: ' . $nnt['chu'] . ' (hộ kinh doanh: ' . $nnt['ten'] . ')', '[02] Mã số thuế: ' . ($nnt['mst'] ?: '……………'), '[03] Tên đại lý thuế (nếu có): ……………', '[04] Mã số thuế: ……………'],
+        'tables' => [
+            tkBlank('I. Hàng hóa, dịch vụ mua vào trong kỳ được áp dụng mức thuế suất thuế giá trị gia tăng 8% (áp dụng cho người nộp thuế kê khai theo phương pháp khấu trừ thuế)',
+                [['STT', '(1)'], ['Tên hàng hóa, dịch vụ', '(2)'], ['Giá trị hàng hóa, dịch vụ mua vào chưa có thuế GTGT được khấu trừ trong kỳ', '(3)'], ['Thuế GTGT của hàng hóa, dịch vụ mua vào được khấu trừ trong kỳ', '(4)']],
+                [['1', '', '', ''], ['type' => 'total', 'cells' => ['', 'Tổng cộng [05], [06]', '', '']]]),
+            ['heading' => 'II. Hàng hóa, dịch vụ bán ra trong kỳ', 'before' => [], 'groups' => [], 'rows' => $dong,
+                'columns' => [tkCol('STT', '(1)'), tkCol('Tên hàng hóa, dịch vụ', '(2)'), tkCol('Giá trị hàng hóa, dịch vụ chưa có thuế GTGT/Doanh thu hàng hoá, dịch vụ chịu thuế', '(3)', true),
+                    tkCol('Thuế suất/Tỷ lệ tính thuế GTGT theo quy định', '(4)'), tkCol('Thuế suất/Tỷ lệ tính thuế GTGT sau giảm', '(5)=(4)x80%'), tkCol('Thuế GTGT của hàng hóa, dịch vụ bán ra được giảm', '(6)=(3)x[(4)-(5)]', true)],
+                'after' => ['III. Chênh lệch thuế GTGT của hàng hóa, dịch vụ bán ra và mua vào trong kỳ được áp dụng mức thuế suất thuế giá trị gia tăng 8%: [09] = [08] – [06]: ' . number_format($tong[1], 0, ',', '.') . ' đồng']],
+        ],
+        'notes' => $notes, 'pledge' => 'Tôi cam đoan những nội dung kê khai trên là đúng và chịu trách nhiệm trước pháp luật về những thông tin đã khai.',
+        'sign_note' => '(Ký, ghi rõ họ tên; chức vụ và đóng dấu (nếu có) hoặc ký điện tử)',
+    ]);
+}
+
+/** Mau so 01 kem ND 398/2026: giam 30% thue TNCN theo NQ 43/2026/QH16. $dong = [[so thue phai nop, ma dia diem, ten dia diem, nhom nganh nghe]]. */
 function tkMauGiam(array $nnt, int $nam, string $ky, array $dong, float $cut, float $doanhThuNam): array
 {
     $out = [];
     $sum = [0, 0];
-    foreach ($dong as $i => [$p, $code, $ten]) {
+    foreach ($dong as $i => [$p, $code, $ten, $nganh]) {
         $g = (int) round($p * $cut);
-        $out[] = ['type' => 'row', 'cells' => [(string) ($i + 1), $code, $ten, 'Hoạt động sản xuất, kinh doanh hàng hóa, cung cấp dịch vụ có địa điểm kinh doanh cố định', 'Phân phối, cung cấp hàng hóa', (int) round($p), $g]];
+        $out[] = ['type' => 'row', 'cells' => [(string) ($i + 1), $code, $ten, 'Hoạt động sản xuất, kinh doanh hàng hóa, cung cấp dịch vụ có địa điểm kinh doanh cố định', $nganh, (int) round($p), $g]];
         $sum = [$sum[0] + (int) round($p), $sum[1] + $g];
     }
     if (!$out) $out[] = ['type' => 'row', 'cells' => ['1', '', '', '', '', '', '']];
@@ -299,7 +346,7 @@ function tkMauThuMua(array $nnt, string $tu, string $den, array $rows, float $to
         'period' => 'Từ ngày ' . date('d/m/Y', strtotime($tu)) . ' đến ngày ' . date('d/m/Y', strtotime($den)),
         'header' => ['- Tên hộ kinh doanh: ' . $nnt['ten'], '- Mã số thuế: ' . ($nnt['mst'] ?: '……………'), '- Địa chỉ: ' . ($nnt['dia_chi'] ?: '……………'), '- Số điện thoại: ' . $nnt['sdt']],
         'tables' => [['heading' => '', 'before' => [], 'after' => [], 'groups' => [], 'columns' => $cols, 'rows' => $cells]],
-        'notes' => ['Chỉ gồm các phiếu nhập hàng không có số hóa đơn đầu vào và nhà cung cấp chưa có mã số thuế. Phần mềm chưa lưu số căn cước của người bán nên cột (4) để trống, hãy ghi tay hoặc xin giấy tờ khi mua.',
+        'notes' => ['Chỉ gồm các phiếu nhập hàng không có số hóa đơn đầu vào, mua của cá nhân: nhà cung cấp chưa khai mã số thuế hoặc khai số căn cước 12 số. Cột (4) lấy từ ô Mã số thuế của nhà cung cấp; dòng nào trống hãy bổ sung ở trang Nhà cung cấp hoặc ghi tay.',
             'Với hộ tính TNCN trên thu nhập, khoản mua không có hóa đơn chỉ được trừ khi có đủ chứng từ theo quy định (NĐ 68/2026 Điều 6); khoản thanh toán từ 5 triệu đồng trở lên cần chứng từ thanh toán không dùng tiền mặt.'],
         'pledge' => 'Tôi cam đoan những nội dung kê khai trên là đúng và chịu trách nhiệm trước pháp luật về những nội dung đã khai./.',
     ]);
@@ -367,7 +414,7 @@ function tkMauHtk(array $nnt, string $ngay, array $hang, array $tsan): array
         'subtitle' => ['(Dành cho hộ kinh doanh có doanh thu năm 2025 từ 3 tỷ đồng trở lên hoặc từ năm 2026 chọn tính thuế TNCN trên thu nhập: lập tại ngày 31/12/2025, giữ tại hộ và gửi 1 bản cho cơ quan thuế)'],
         'header' => ['[01] Tên người nộp thuế: ' . $nnt['ten'], '[02] Mã số thuế: ' . ($nnt['mst'] ?: '……………'), 'Tồn kho tại ngày ' . date('d/m/Y', strtotime($ngay))],
         'tables' => [['heading' => '', 'before' => [], 'after' => [], 'groups' => [], 'columns' => $cols, 'rows' => $rows]],
-        'notes' => ['Hàng tồn kho lấy theo số tồn hiện tại của kho và giá vốn; máy móc, thiết bị là nguyên giá tài sản cố định chưa thanh lý. Để có số liệu tại đúng ngày 31/12, hãy xuất bảng này vào ngày đó hoặc kiểm kê thực tế và sửa lại số lượng.'],
+        'notes' => ['Hàng tồn kho lấy theo số dư cuối ngày của sổ S2d (đơn giá bình quân); máy móc, thiết bị là nguyên giá tài sản cố định chưa thanh lý đến ngày đó. Chọn năm đã qua ở ô Năm để có tồn kho ngày 31/12 của năm đó. Hãy kiểm kê thực tế và sửa lại số lượng nếu lệch.'],
         'agent' => 'tt18', 'sign_note' => '(Chữ ký, ghi rõ họ tên; chức vụ và đóng dấu (nếu có)/ Ký điện tử)']);
 }
 
@@ -382,7 +429,7 @@ function tkRender(array $r): void
 {
     $E = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
     ?>
-<style>@media print{.noprint{display:none!important}}</style>
+<style>@media print{.noprint{display:none!important}} .tk-form th{text-transform:none;letter-spacing:normal;color:#000;background:none}</style>
 <div class="tk-form" style="font-family:'Times New Roman',serif;font-size:14px;color:#000;background:#fff;padding:18px 22px;line-height:1.5;">
   <div style="text-align:right;"><b><?= $E($r['form_label']) ?></b><br><small><i><?= $E($r['ref']) ?></i></small></div>
   <div style="text-align:center;"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><u>Độc lập - Tự do - Hạnh phúc</u></div>

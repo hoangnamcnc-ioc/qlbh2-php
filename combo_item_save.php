@@ -30,6 +30,7 @@ if ($productId && $componentId && $productId !== $componentId) {
         $pdo->prepare('INSERT INTO combo_items (combo_product_id, component_product_id, quantity) VALUES (?,?,?)')
             ->execute([$productId, $componentId, $quantity]);
     }
+    capNhatGiaVonCombo($pdo, $productId);
 }
 
 redirect('product_form.php?id=' . $productId);

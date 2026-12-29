@@ -241,13 +241,12 @@ try {
         if ($productType === 'SERVICE') {
             // Dịch vụ không quản lý tồn kho, không cần trừ kho.
         } elseif ($productType === 'COMBO') {
-            $comboStmt = $pdo->prepare('SELECT component_product_id, quantity AS comp_qty FROM combo_items WHERE combo_product_id = ?');
-            $comboStmt->execute([$productId]);
-            $components = $comboStmt->fetchAll();
-            if (!$components) {
+            // Gia von combo = tong gia von thanh phan luc ban (o gia von cua chinh combo thuong de trong = 0, lay so do thi lai gop bi thoi phong)
+            $costPrice = giaVonCombo($pdo, $productId);
+            if ($costPrice === null) {
                 throw new RuntimeException('Combo này chưa có sản phẩm thành phần, không thể bán');
             }
-            foreach ($components as $comp) {
+            foreach (thanhPhanComboCoKho($pdo, $productId) as $comp) {
                 $needQty = (float) $comp['comp_qty'] * $quantity;
                 $stmt = $pdo->prepare(
                     'SELECT * FROM inventory WHERE product_id = ? AND branch_id = ? AND variant_id IS NULL FOR UPDATE'
@@ -383,17 +382,13 @@ try {
     }
 
     // Chiết khấu khách hàng thân thiết: lấy mức cao hơn giữa chiết khấu riêng của khách
-    // và chiết khấu theo hạng thẻ (tính theo tổng chi tiêu lũy kế các đơn chưa hủy), cộng dồn tiếp.
+    // và chiết khấu theo hạng thẻ (tính theo tổng tiền đã mua, trừ đơn hủy và hàng trả lại), cộng dồn tiếp.
     if ($customerId) {
         $custStmt = $pdo->prepare('SELECT discount_percent FROM customers WHERE id = ?');
         $custStmt->execute([$customerId]);
         $loyaltyDiscountPercent = (float) ($custStmt->fetchColumn() ?: 0);
 
-        $spendStmt = $pdo->prepare(
-            "SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE customer_id = ? AND status NOT IN ('CANCELLED','DRAFT')"
-        );
-        $spendStmt->execute([$customerId]);
-        $totalSpend = (float) $spendStmt->fetchColumn();
+        $totalSpend = tongMuaCuaKhach($pdo, (int) $customerId);
 
         $tierStmt = $pdo->prepare(
             'SELECT discount_percent FROM customer_tiers WHERE is_active = 1 AND min_spend <= ? AND tenant_id = ? ORDER BY min_spend DESC LIMIT 1'

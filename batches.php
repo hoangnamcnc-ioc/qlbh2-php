@@ -25,10 +25,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id = (int) ($_POST['id'] ?? 0);
         // Xoa lo hang qua JOIN kiem tra chi nhanh thuoc dung tenant - tranh xoa nham lo
         // hang cua tenant khac neu doan duoc id.
-        $pdo->prepare(
-            'DELETE b FROM product_batches b JOIN branches br ON br.id = b.branch_id WHERE b.id = ? AND br.tenant_id = ?'
-        )->execute([$id, $tenantId]);
-        logActivity('BATCH_DELETE', 'id=' . $id);
+        $st = $pdo->prepare('SELECT b.product_id, b.lot_number, b.quantity FROM product_batches b JOIN branches br ON br.id = b.branch_id WHERE b.id = ? AND br.tenant_id = ?');
+        $st->execute([$id, $tenantId]);
+        if ($lo = $st->fetch()) {
+            $pdo->prepare('DELETE FROM product_batches WHERE id = ?')->execute([$id]);
+            logActivity('BATCH_DELETE', "product_id={$lo['product_id']} lot={$lo['lot_number']} qty=" . fmtQty($lo['quantity']));
+        }
         redirect('batches.php');
     } else {
         $productId = (int) ($_POST['product_id'] ?? 0);
@@ -52,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $pdo->prepare('INSERT INTO product_batches (product_id, branch_id, lot_number, expiry_date, quantity) VALUES (?,?,?,?,?)')
                     ->execute([$productId, $branchId, $lotNumber, $expiryDate, $quantity]);
-                logActivity('BATCH_CREATE', "product_id=$productId lot=$lotNumber qty=$quantity");
+                logActivity('BATCH_CREATE', "product_id=$productId lot=$lotNumber qty=" . fmtQty($quantity));
                 redirect('batches.php');
             }
         }
@@ -139,7 +141,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Sản phẩm</th><th>Chi nhánh</th><th>Số lô</th><th>Hạn sử dụng</th><th class="text-right">Số lượng còn</th><th></th></tr></thead>
     <tbody>
       <?php if (!$batches): ?><tr><td colspan="6" class="text-center muted" style="padding:24px;">Chưa có lô hàng nào.</td></tr><?php endif; ?>

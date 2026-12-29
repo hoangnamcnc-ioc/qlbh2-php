@@ -75,7 +75,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt">
     <thead><tr><th>Mã</th><th>Loại giảm</th><th class="text-right">Giá trị</th><th class="text-right">Đơn tối thiểu</th><th class="text-right">Đã dùng</th><th>Hiệu lực</th><th></th></tr></thead>
     <tbody>
       <?php if (!$coupons): ?>
@@ -83,9 +83,9 @@ require_once __DIR__ . '/inc_header.php';
       <?php endif; ?>
       <?php foreach ($coupons as $c): ?>
         <tr>
-          <td style="font-family:monospace;font-weight:600;"><?= e($c['code']) ?></td>
+          <td class="xep-ten" style="font-family:monospace;font-weight:600;"><?= e($c['code']) ?></td>
           <td><?= $c['discount_type'] === 'PERCENT' ? 'Phần trăm' : 'Số tiền' ?></td>
-          <td class="text-right"><?= $c['discount_type'] === 'PERCENT' ? (int) $c['discount_value'] . '%' : money($c['discount_value']) ?></td>
+          <td class="text-right"><?= $c['discount_type'] === 'PERCENT' ? fmtQty($c['discount_value']) . '%' : money($c['discount_value']) ?></td>
           <td class="text-right"><?= money($c['min_order_amount']) ?></td>
           <td class="text-right"><?= (int) $c['used_count'] ?><?= $c['max_uses'] ? '/' . (int) $c['max_uses'] : '' ?></td>
           <td>

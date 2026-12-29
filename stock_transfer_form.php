@@ -182,7 +182,7 @@ require_once __DIR__ . '/inc_header.php';
   </div>
 
   <div class="card" style="padding:0;overflow-x:auto;max-width:800px;margin-bottom:16px;">
-    <table>
+    <table class="xep-dt" data-ten="0">
       <thead><tr><th>Sản phẩm</th><th class="text-right">Tồn tại chi nhánh chuyển</th><th class="text-right">SL chuyển</th><th></th></tr></thead>
       <tbody id="lines-body">
         <tr id="empty-row"><td colspan="4" class="text-center muted" style="padding:24px;">Chưa có sản phẩm nào</td></tr>

@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     $branchId = (int) effectiveBranchId($currentUser);
     $table = $isThu ? 'customers' : 'suppliers';
     if (!$branchId) {
-        $msg = ['err', 'Chưa xác định chi nhánh để ghi sổ quỹ — chọn chi nhánh làm việc rồi thử lại.'];
+        $msg = ['err', LOI_CHUA_CO_CHI_NHANH];
     } else {
         $pdo->beginTransaction();
         try {
@@ -39,6 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                     $pdo->prepare('INSERT INTO customer_debt_entries (customer_id, amount, note, created_by_id) VALUES (?,?,?,?)')
                         ->execute([$objId, -$amount, 'Thu nợ trực tiếp', $currentUser['id']]);
                     recordCashbookEntry($branchId, 'RECEIPT', $amount, 'Thu nợ trực tiếp KH ' . $obj['name'], $method, $currentUser['id']);
+                    logActivity('CUSTOMER_DEBT_PAY', "customer_id=$objId amount=$amount");
                 } else {
                     $phieuTru = truNoVaoPhieuNhap($pdo, $objId, $amount);
                     recordCashbookEntry($branchId, 'PAYMENT', $amount, mb_substr('Trả nợ NCC ' . $obj['name'] . ($phieuTru ? ' (phiếu ' . implode(', ', $phieuTru) . ')' : ''), 0, 255), $method === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : 'CASH', $currentUser['id']);
@@ -121,7 +122,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 <p class="muted" style="font-size:13px;margin:0 0 16px;max-width:760px;">
   Tổng hợp số tiền khách còn nợ cửa hàng và số tiền cửa hàng còn nợ nhà cung cấp tại thời điểm hiện tại.
-  Thu nợ khách, soạn sẵn tin nhắc nợ (bấm Sao chép rồi dán vào Zalo/SMS gửi tay — hệ thống không tự gửi tin) hoặc trả nợ nhà cung cấp ngay ở từng dòng bên dưới (sẽ ghi vào sổ quỹ chi nhánh đang làm việc); muốn xem chi tiết từng đơn thì bấm tên khách / nhà cung cấp.
+  Thu nợ khách, soạn sẵn tin nhắc nợ (bấm Sao chép rồi dán vào Zalo/SMS gửi tay — hệ thống không tự gửi tin) hoặc trả nợ nhà cung cấp ngay ở từng dòng bên dưới (ghi vào sổ quỹ <?php $cnNhieu = tenChiNhanhNeuNhieu(); if ($cnNhieu): ?>chi nhánh <b><?= e($cnNhieu[effectiveBranchId($currentUser)] ?? 'chưa chọn') ?></b>, đổi ở trang <a href="pos.php">Bán hàng</a><?php else: ?>cửa hàng<?php endif; ?>); muốn xem chi tiết từng đơn thì bấm tên khách / nhà cung cấp.
 </p>
 
 <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px;">
@@ -133,7 +134,7 @@ require_once __DIR__ . '/inc_header.php';
 <?php if ($msg): ?><div class="alert alert-<?= $msg[0] === 'ok' ? 'success' : 'error' ?>"><?= e($msg[1]) ?></div><?php endif; ?>
 <h2 style="font-size:16px;margin:0 0 8px;">Khách hàng còn nợ</h2>
 <div class="card" style="padding:0;overflow-x:auto;margin-bottom:24px;">
-  <table>
+  <table class="xep-dt">
     <thead><tr><th>Khách hàng</th><th>SĐT</th><th class="text-right">Còn nợ</th><th>Nợ từ</th><th class="text-right">Số ngày</th><th>Thu nợ</th><th>Nhắc nợ</th></tr></thead>
     <tbody>
       <?php if (!$phaiThu): ?><tr><td colspan="7" class="text-center muted" style="padding:20px;">Không có khách nào đang nợ.</td></tr><?php endif; ?>
@@ -141,7 +142,7 @@ require_once __DIR__ . '/inc_header.php';
         <?php $ngay = (int) $tuoi($r['dau_tien']);
           $tin = 'Chào ' . $r['name'] . ', ' . ($tenCuaHang ? $tenCuaHang . ' xin ' : '') . 'nhắc bạn hiện còn khoản công nợ ' . money((float) $r['debt']) . 'đ tại cửa hàng. Bạn sắp xếp thanh toán giúp mình nhé, cảm ơn bạn!'; ?>
         <tr>
-          <td><a href="customer_view.php?id=<?= (int) $r['id'] ?>"><?= e($r['name']) ?></a></td>
+          <td class="xep-ten"><a href="customer_view.php?id=<?= (int) $r['id'] ?>"><?= e($r['name']) ?></a></td>
           <td><?= e((string) $r['phone']) ?></td>
           <td class="text-right"><b><?= money($r['debt']) ?></b></td>
           <td class="muted"><?= $r['dau_tien'] ? e(date('d/m/Y', strtotime($r['dau_tien']))) : '—' ?></td>
@@ -161,15 +162,16 @@ require_once __DIR__ . '/inc_header.php';
   </table>
 </div>
 
-<h2 style="font-size:16px;margin:0 0 8px;">Nhà cung cấp cửa hàng còn nợ</h2>
+<h2 style="font-size:16px;margin:0 0 4px;">Nhà cung cấp cửa hàng còn nợ</h2>
+<p class="muted" style="font-size:13px;margin:0 0 8px;">Mỗi lần trả từ 5 triệu đồng nên chuyển khoản: trả tiền mặt thì khoản đó không được tính là chi phí khi nộp thuế theo thu nhập.</p>
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt">
     <thead><tr><th>Nhà cung cấp</th><th>SĐT</th><th class="text-right">Còn nợ</th><th>Trả nợ</th></tr></thead>
     <tbody>
       <?php if (!$phaiTra): ?><tr><td colspan="4" class="text-center muted" style="padding:20px;">Không còn nợ nhà cung cấp nào.</td></tr><?php endif; ?>
       <?php foreach ($phaiTra as $r): ?>
         <tr>
-          <td><a href="supplier_view.php?id=<?= (int) $r['id'] ?>"><?= e($r['name']) ?></a></td>
+          <td class="xep-ten"><a href="supplier_view.php?id=<?= (int) $r['id'] ?>"><?= e($r['name']) ?></a></td>
           <td><?= e((string) $r['phone']) ?></td>
           <td class="text-right"><b><?= money($r['debt']) ?></b></td>
           <td>
@@ -188,14 +190,14 @@ require_once __DIR__ . '/inc_header.php';
 
 <h2 style="font-size:16px;margin:24px 0 8px;">Hạn trả tiền nhà cung cấp</h2>
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt">
     <thead><tr><th>Nhà cung cấp</th><th>Phiếu nhập</th><th>Hạn trả</th><th class="text-right">Còn nợ</th><th>Tình trạng</th></tr></thead>
     <tbody>
       <?php if (!$phieuCoHan): ?><tr><td colspan="5" class="text-center muted" style="padding:20px;">Chưa có phiếu nhập nào còn nợ kèm hạn trả. Khi lập phiếu nhập có nợ, nhập "Hạn trả tiền NCC" để được nhắc.</td></tr><?php endif; ?>
       <?php foreach ($phieuCoHan as $r):
         $conNgay = (int) floor((strtotime($r['due_date']) - strtotime('today')) / 86400); ?>
         <tr>
-          <td><?= $r['supplier_id'] ? '<a href="supplier_view.php?id=' . (int) $r['supplier_id'] . '">' . e($r['supplier_name']) . '</a>' : '—' ?></td>
+          <td class="xep-ten"><?= $r['supplier_id'] ? '<a href="supplier_view.php?id=' . (int) $r['supplier_id'] . '">' . e($r['supplier_name']) . '</a>' : '—' ?></td>
           <td><a href="stock_receipt_view.php?id=<?= (int) $r['id'] ?>" style="font-family:monospace;"><?= e($r['code']) ?></a></td>
           <td><?= e(date('d/m/Y', strtotime($r['due_date']))) ?></td>
           <td class="text-right"><b><?= money($r['con_no']) ?></b></td>

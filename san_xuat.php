@@ -66,12 +66,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $raw = json_decode((string) ($_POST['lines_json'] ?? '[]'), true) ?: [];
         $fin = $loadProduct($pid);
         $date = (string) ($_POST['prod_date'] ?? date('Y-m-d'));
+        $branchId = chiNhanhGhiPhieu($currentUser);
         if (!$fin) {
             $error = 'Chọn thành phẩm.';
         } elseif ($qty <= 0) {
             $error = 'Số lượng sản xuất phải lớn hơn 0.';
         } elseif (!$branchId) {
-            $error = 'Tài khoản chưa được gán chi nhánh.';
+            $error = LOI_CHUA_CO_CHI_NHANH;
         } elseif (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || $date > date('Y-m-d')) {
             $error = 'Ngày sản xuất không hợp lệ.';
         } elseif (kyDaKhoa($date)) {
@@ -123,7 +124,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                     capNhatGiaVonKhiNhap($pdo, $pid, null, $qty, $unitCost);
                     $pdo->commit();
-                    logActivity('PRODUCTION', "$code {$fin['name']} x$qty gia thanh/don vi=$unitCost");
+                    logActivity('PRODUCTION', "$code {$fin['name']} x " . fmtQty($qty) . ', giá thành ' . money($unitCost) . '/đơn vị');
                     redirect('san_xuat.php?tab=history&ok=' . urlencode("Đã sản xuất $qty {$fin['name']}, giá thành " . number_format($unitCost, 0, ',', '.') . ' đ/đơn vị.'));
                 } catch (Throwable $ex) {
                     $pdo->rollBack();
@@ -160,7 +161,7 @@ $tabs = ['run' => 'Sản xuất', 'recipe' => 'Định mức nguyên liệu', 'h
 
 <?php if ($tab === 'history'): ?>
 <div class="card" style="overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="2">
     <thead><tr><th>Ngày</th><th>Phiếu</th><th>Thành phẩm</th><th style="text-align:right;">Số lượng</th><th style="text-align:right;">Nguyên liệu</th><th style="text-align:right;">Nhân công, chung</th><th style="text-align:right;">Giá thành/đơn vị</th></tr></thead>
     <tbody>
     <?php if (!$hist): ?><tr><td colspan="7" class="muted" style="text-align:center;padding:24px;">Chưa có phiếu sản xuất nào.</td></tr><?php endif; ?>
@@ -180,9 +181,10 @@ $tabs = ['run' => 'Sản xuất', 'recipe' => 'Định mức nguyên liệu', 'h
     <?php if ($tab === 'run'): ?>
       <div><label>Thành phẩm (đã có định mức)</label>
         <select name="product_id" id="fin" required><option value="">— chọn —</option><?php foreach ($finished as $f): ?><option value="<?= (int) $f['id'] ?>"><?= e($f['name']) ?></option><?php endforeach; ?></select></div>
+      <?= oChiNhanhGhiPhieu($currentUser, 'Kho chi nhánh', 0, '') ?>
       <div><label>Số lượng sản xuất</label><input class="input" type="number" name="qty" id="qty" min="0.001" step="any" required></div>
       <div><label>Ngày sản xuất</label><input class="input" type="date" name="prod_date" value="<?= e(date('Y-m-d')) ?>" max="<?= e(date('Y-m-d')) ?>"></div>
-      <div><label>Nhân công, chi phí chung</label><input class="input" type="number" name="extra_cost" min="0" step="1" value="0"></div>
+      <div><label>Nhân công, chi phí chung</label><input class="input" type="number" name="extra_cost" min="0" step="1" value="0"><div class="muted" style="font-size:12px;margin-top:4px;">Cộng vào giá vốn thành phẩm. Phiếu chi cho khoản này hãy chọn “Không được trừ” ở <a href="chi_phi.php">Chi phí kinh doanh</a> để không tính hai lần.</div></div>
     <?php else: ?>
       <div style="grid-column:1/-1;"><label>Thành phẩm cần khai báo định mức (tìm theo tên)</label>
         <div style="position:relative;"><input id="fin_search" class="input" placeholder="Tìm thành phẩm..." autocomplete="off"><input type="hidden" name="product_id" id="fin_id" value="<?= $editPid ?: '' ?>">
@@ -194,7 +196,7 @@ $tabs = ['run' => 'Sản xuất', 'recipe' => 'Định mức nguyên liệu', 'h
     <input type="text" id="search-input" class="input" placeholder="Thêm nguyên liệu: tìm theo tên, SKU hoặc mã vạch..." autocomplete="off">
     <div id="search-results" style="display:none;position:absolute;z-index:10;margin-top:4px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:6px;box-shadow:0 8px 20px -8px rgba(0,0,0,.2);max-height:260px;overflow:auto;"></div>
   </div>
-  <div style="overflow-x:auto;"><table>
+  <div style="overflow-x:auto;"><table class="xep-dt" data-ten="0">
     <thead><tr><th>Nguyên liệu</th><th style="width:150px;"><?= $tab === 'run' ? 'Số lượng dùng' : 'Số lượng cho 1 đơn vị thành phẩm' ?></th><th style="text-align:right;width:130px;">Giá vốn</th><?php if ($tab === 'run'): ?><th style="text-align:right;width:140px;">Thành tiền</th><?php endif; ?><th style="width:44px;"></th></tr></thead>
     <tbody id="lines-body"></tbody>
   </table></div>

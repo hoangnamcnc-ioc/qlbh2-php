@@ -138,6 +138,7 @@ S=$(probe "a=state&c=$CIDC&o=$OC")
 eq "COD: so quy rong = 80000 (thu 100000 - hang khau tru phi 20000)" "80000" "$(python -c "print(int(float($(echo "$S" | jv "['cash_net']"))))")"
 eq "COD: don chuyen sang da thanh toan" "PAID" "$(echo "$S" | jv "['order']['payment_status']")"
 eq "COD: cong no khach ve 0" "0" "$(python -c "print(int(float($(echo "$S" | jv "['customer']['debt']"))))")"
+eq "COD: phi hang khau tru co trong Chi phi de phan loai" "1" "$([ "$(curl -s -b $CJ "$A/chi_phi.php?f=todo" | grep -c 'khấu trừ từ COD')" -ge 1 ] && echo 1 || echo 0)"
 curl -s -b $CJ -c $CJ -o /dev/null --data-urlencode csrf="$(tk $A/shipments.php $CJ)" -d "shipment_id=$SHID&method=BANK_TRANSFER" $A/shipment_reconcile.php
 S=$(probe "a=state&c=$CIDC&o=$OC")
 eq "COD: doi soat 2 lan khong ghi so lan 2" "80000" "$(python -c "print(int(float($(echo "$S" | jv "['cash_net']"))))")"
@@ -317,6 +318,7 @@ eq "cong no: xuat Excel" "1" "$(curl -s -b $CJ -D - -o /dev/null "$A/cong_no.php
 eq "thu ngan khong vao duoc cong no (403)" "403" "$(curl -s -b $W/cj_cash -o /dev/null -w '%{http_code}' $A/cong_no.php)"
 eq "tong quan chu quan co Lai gop hom nay + Tien trong so quy" "1" "$([ "$(curl -s -b $CJ $A/index.php | grep -c 'Lãi gộp hôm nay')" -ge 1 ] && [ "$(curl -s -b $CJ $A/index.php | grep -c 'Tiền trong sổ quỹ')" -ge 1 ] && echo 1 || echo 0)"
 eq "tong quan thu ngan KHONG thay lai gop/so quy" "0" "$(curl -s -b $W/cj_cash $A/index.php | grep -c 'Lãi gộp hôm nay\|Tiền trong sổ quỹ')"
+eq "thu ngan khong mo duoc so ke toan" "403" "$(curl -s -o /dev/null -w '%{http_code}' -b $W/cj_cash "$A/so_ke_toan.php")"
 
 echo "== 6p. Khoa cham cong theo mang cua hang"
 TCC=$(tk $A/cham_cong_cua_toi.php $W/cj_cash)
@@ -740,6 +742,11 @@ eq "chu dat lai mat khau nhan vien: moi may cua nhan vien bi dang xuat, chu khon
 curl -s -b $CJ -c $CJ -o /dev/null --data-urlencode csrf="$(tk $A/cashbook.php $CJ)" --data-urlencode "reason=Mua nuoc uong reg" -d "type=PAYMENT&amount=12345&payment_method=CASH" $A/cashbook.php
 eq "thu chi tay: nhat ky co dung 1 dong, du so tien va ly do" "1" "$(curl -s -b $CJ "$A/activity_log.php?action=CASHBOOK_ADD" | grep 'Mua nuoc uong reg' | grep -c '12\.345')"
 eq "nhat ky co dong tu doi mat khau cua nhan vien" "1" "$(curl -s -b $CJ "$A/activity_log.php?action=PASSWORD_CHANGE" | grep -c 'zzreg_cash@example.com')"
+
+echo "== 6zz. So ke toan S1a..S3a, chuyen quy, sua ton, bien the, bang luong (cua hang thu rieng)"
+python tools/so_ke_toan_test.py "$A" 2> "$W/skt.loi" | tr -d '\r' > "$W/skt.txt"
+eq "kich ban so ke toan chay het, khong loi giua chung" "1|" "$(grep -c '^doi chieu so lieu' "$W/skt.txt")|$(tail -1 "$W/skt.loi" | cut -c1-160)"
+while IFS=$'\t' read -r n m t; do eq "$n" "$m" "$t"; done < "$W/skt.txt"
 
 echo "== 7. Doi chieu so lieu sau toan bo kich ban"
 DC=$(curl -s -b $CJ $A/doi_chieu.php)

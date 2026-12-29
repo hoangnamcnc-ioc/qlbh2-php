@@ -68,7 +68,7 @@ echo thanhTabNghiepVu('kho');
 <?php if ($ds): ?>
 <div class="card" style="margin-bottom:16px;max-width:900px;overflow-x:auto;">
   <div style="font-weight:600;margin-bottom:8px;">Nhóm hàng theo lịch</div>
-  <table>
+  <table class="bang-gon">
     <thead><tr><th>Nhóm hàng</th><th>Chu kỳ</th><th>Kiểm lần cuối</th><th>Hạn kiểm</th><th></th></tr></thead>
     <tbody>
       <?php foreach ($ds as $d): ?>
@@ -90,7 +90,7 @@ echo thanhTabNghiepVu('kho');
 
 <div class="card" style="max-width:900px;overflow-x:auto;">
   <div style="font-weight:600;margin-bottom:8px;">Đặt chu kỳ cho nhóm hàng</div>
-  <table>
+  <table class="bang-gon">
     <tbody>
       <?php if (!$cats): ?><tr><td class="muted">Chưa có nhóm hàng. Tạo ở <a href="categories.php">Danh mục</a>.</td></tr><?php endif; ?>
       <?php foreach ($cats as $c): ?>

@@ -64,7 +64,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="bang-gon">
     <thead><tr><th>Tên danh mục</th><th>Danh mục cha</th><th class="text-right">Số sản phẩm</th></tr></thead>
     <tbody>
       <?php if (!$categories): ?>

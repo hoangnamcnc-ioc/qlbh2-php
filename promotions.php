@@ -58,7 +58,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 
 <div class="card" style="padding:0;overflow-x:auto;">
-  <table>
+  <table class="xep-dt" data-ten="0">
     <thead><tr><th>Tên chương trình</th><th class="text-right">Đơn tối thiểu</th><th class="text-right">% Giảm</th><th>Thời gian</th><th>Trạng thái</th><th></th></tr></thead>
     <tbody>
       <?php if (!$promotions): ?>
@@ -72,7 +72,7 @@ require_once __DIR__ . '/inc_header.php';
         <tr>
           <td><?= e($p['name']) ?></td>
           <td class="text-right"><?= money($p['min_order_amount']) ?></td>
-          <td class="text-right"><?= rtrim(rtrim(number_format((float) $p['discount_percent'], 1), '0'), '.') ?>%</td>
+          <td class="text-right"><?= soVn($p['discount_percent'], 1) ?>%</td>
           <td class="muted"><?= $p['start_date'] ? date('d/m/Y', strtotime($p['start_date'])) : '—' ?> → <?= $p['end_date'] ? date('d/m/Y', strtotime($p['end_date'])) : '—' ?></td>
           <td>
             <?php if (!$p['is_active']): ?><span class="badge badge-gray">Đã tắt</span>
