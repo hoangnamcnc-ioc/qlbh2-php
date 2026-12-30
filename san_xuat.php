@@ -66,6 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $raw = json_decode((string) ($_POST['lines_json'] ?? '[]'), true) ?: [];
         $fin = $loadProduct($pid);
         $date = (string) ($_POST['prod_date'] ?? date('Y-m-d'));
+        $hanDung = trim((string) ($_POST['han_dung'] ?? ''));
         $branchId = chiNhanhGhiPhieu($currentUser);
         if (!$fin) {
             $error = 'Chọn thành phẩm.';
@@ -75,6 +76,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = LOI_CHUA_CO_CHI_NHANH;
         } elseif (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || $date > date('Y-m-d')) {
             $error = 'Ngày sản xuất không hợp lệ.';
+        } elseif ($hanDung !== '' && (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $hanDung, $hd) || !checkdate((int) $hd[2], (int) $hd[3], (int) $hd[1]) || $hanDung < $date)) {
+            $error = 'Hạn dùng của thành phẩm phải từ ngày sản xuất trở đi.';
         } elseif (kyDaKhoa($date)) {
             $error = 'Ngày này thuộc kỳ đã khóa sổ.';
         } else {
@@ -114,6 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     foreach ($items as [$mid, $q, $unit, $amt, $invId]) {
                         $pi->execute([$prodId, $mid, $q, $unit, $amt]);
                         $pdo->prepare('UPDATE inventory SET quantity = quantity - ? WHERE id = ?')->execute([$q, $invId]);
+                        truLoHangFEFO($pdo, $mid, $branchId, $q);
                     }
                     $fi = $pdo->prepare('SELECT id FROM inventory WHERE branch_id = ? AND product_id = ? AND variant_id IS NULL FOR UPDATE');
                     $fi->execute([$branchId, $pid]);
@@ -122,6 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     } else {
                         $pdo->prepare('INSERT INTO inventory (branch_id, product_id, variant_id, quantity) VALUES (?,?,NULL,?)')->execute([$branchId, $pid, $qty]);
                     }
+                    if ($hanDung !== '') congLoHang($pdo, $pid, $branchId, $code, $hanDung, $qty);
                     capNhatGiaVonKhiNhap($pdo, $pid, null, $qty, $unitCost);
                     $pdo->commit();
                     logActivity('PRODUCTION', "$code {$fin['name']} x " . fmtQty($qty) . ', giá thành ' . money($unitCost) . '/đơn vị');
@@ -184,6 +189,7 @@ $tabs = ['run' => 'Sản xuất', 'recipe' => 'Định mức nguyên liệu', 'h
       <?= oChiNhanhGhiPhieu($currentUser, 'Kho chi nhánh', 0, '') ?>
       <div><label>Số lượng sản xuất</label><input class="input" type="number" name="qty" id="qty" min="0.001" step="any" required></div>
       <div><label>Ngày sản xuất</label><input class="input" type="date" name="prod_date" value="<?= e(date('Y-m-d')) ?>" max="<?= e(date('Y-m-d')) ?>"></div>
+      <div><label>Hạn dùng của thành phẩm</label><input class="input" type="date" name="han_dung" min="<?= e(date('Y-m-d')) ?>"><div class="muted" style="font-size:12px;margin-top:4px;">Bỏ trống nếu hàng không có hạn. Có hạn thì mẻ này thành một lô.</div></div>
       <div><label>Nhân công, chi phí chung</label><input class="input" type="number" name="extra_cost" min="0" step="1" value="0"><div class="muted" style="font-size:12px;margin-top:4px;">Cộng vào giá vốn thành phẩm. Phiếu chi cho khoản này hãy chọn “Không được trừ” ở <a href="chi_phi.php">Chi phí kinh doanh</a> để không tính hai lần.</div></div>
     <?php else: ?>
       <div style="grid-column:1/-1;"><label>Thành phẩm cần khai báo định mức (tìm theo tên)</label>

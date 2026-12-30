@@ -121,6 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         throw new RuntimeException('Tồn kho hiện tại không đủ để trả (còn ' . fmtQty($invRow['quantity']) . ')');
                     }
                     $pdo->prepare('UPDATE inventory SET quantity = quantity - ? WHERE id = ?')->execute([$qty, $invRow['id']]);
+                    if (!$item['variant_id']) truLoTraNcc($pdo, (int) $item['product_id'], (int) $receiptRow['branch_id'], $receiptId, $qty);
                 }
 
                 // Phieu nhap co chiet khau thi chi giam no theo gia da chiet khau (cung cach voi tra hang cua khach).

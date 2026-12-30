@@ -25,8 +25,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($amount <= 0 || $content === '') {
             $error = 'Nhập số tiền và nội dung chuyển khoản để thử.';
         } else {
-            $r = bankXuLyGiaoDich($pdo, $tenantId, ['provider' => 'manual-test', 'id' => 'T' . bin2hex(random_bytes(6)), 'amount' => $amount, 'content' => $content, 'time' => date('c')]);
-            $msg = $r['status'] === 'MATCHED' ? 'Khớp đơn ' . $r['order_code'] . ' — đã ghi nhận thu.' : ($r['status'] === 'POS_REF' ? 'Nhận diện mã thanh toán POS.' : 'Giao dịch chưa khớp đơn nào (xem bảng bên dưới).');
+            // Chi thu: tim don giong giao dich that nhung khong ghi so quy, cong no, bang giao dich.
+            if ($o = bankTimDonTheoNoiDung($pdo, $tenantId, $content)) {
+                $thu = min($amount, conPhaiThuCuaDon($pdo, (int) $o['id']));
+                $msg = 'Khớp đơn ' . $o['code'] . '. Nếu là tiền thật sẽ ghi thu ' . money($thu) . ($thu < $amount ? ', dư ' . money($amount - $thu) . ' không ghi vào đơn' : '') . '.';
+            } elseif ($ma = bankTimMaPos($content)) {
+                $msg = 'Nhận ra mã thanh toán tại quầy ' . $ma . '.';
+            } else {
+                $msg = 'Không khớp đơn nào. Nội dung cần có đúng mã của đơn còn thiếu tiền trong 60 ngày gần đây.';
+            }
+            $msg .= ' Đây là thử, chưa ghi gì vào sổ.';
         }
     } elseif ($action === 'assign') {
         $txRowId = (int) ($_POST['tx'] ?? 0);
@@ -87,7 +95,7 @@ require_once __DIR__ . '/inc_header.php';
   <ol style="font-size:13.5px;line-height:1.7;margin:0 0 10px 18px;padding:0;">
     <li>Đăng ký dịch vụ liên kết tài khoản ngân hàng nhận tiền của cửa hàng (vd <b>SePay</b> hoặc <b>Casso</b> — có gói miễn phí/giá thấp, cửa hàng tự ký với họ).</li>
     <li>Trong phần <b>Webhook</b> của dịch vụ, nhập <b>địa chỉ nhận</b> và <b>khóa</b> bên dưới (kiểu xác thực: <i>API Key</i> / <i>secure token</i>; hoặc dùng địa chỉ có kèm <code>?key=</code>).</li>
-    <li>Bấm "Gửi thử" ở dịch vụ, hoặc dùng ô thử bên dưới để kiểm tra đường truyền.</li>
+    <li>Bấm "Gửi thử" ở dịch vụ, giao dịch thử sẽ hiện ở bảng bên dưới. Ô thử ở đây chỉ kiểm tra cách nhận mã đơn.</li>
   </ol>
   <label style="font-size:12px;font-weight:600;">Địa chỉ nhận (Webhook URL)</label>
   <input class="input" readonly value="<?= e($webhookUrl) ?>" onclick="this.select()" style="font-family:monospace;font-size:12.5px;">
@@ -104,11 +112,11 @@ require_once __DIR__ . '/inc_header.php';
   <hr style="border:none;border-top:1px solid #e2e8f0;margin:14px 0;">
   <form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
     <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="simulate">
-    <div><label style="font-size:12px;">Thử giao dịch — số tiền</label><input class="input" type="number" name="amount" min="1" style="width:140px;"></div>
+    <div><label style="font-size:12px;">Thử nhận diện: số tiền</label><input class="input" type="number" name="amount" min="1" style="width:140px;"></div>
     <div style="flex:1;min-width:200px;"><label style="font-size:12px;">Nội dung chuyển khoản (vd chứa mã đơn)</label><input class="input" name="content" placeholder="vd: DH6CLAULECF"></div>
     <button class="btn btn-secondary">Thử</button>
   </form>
-  <p class="muted" style="font-size:12px;margin:6px 0 0;">Giao dịch thử được xử lý như giao dịch thật (nếu khớp đơn sẽ ghi thu thật) — chỉ dùng mã đơn bạn thực sự muốn ghi thu.</p>
+  <p class="muted" style="font-size:12px;margin:6px 0 0;">Chỉ xem phần mềm nhận ra đơn nào, không ghi thu. Muốn ghi tiền khách đã trả thì mở đơn và bấm thu tiền.</p>
 </div>
 
 <h2 style="font-size:16px;margin:0 0 8px;">Giao dịch ngân hàng gần đây <?php if ($unmatched): ?><span style="color:#dc2626;font-weight:600;">· <?= (int) $unmatched ?> chưa khớp</span><?php endif; ?></h2>

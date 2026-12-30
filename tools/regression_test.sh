@@ -743,13 +743,15 @@ curl -s -b $CJ -c $CJ -o /dev/null --data-urlencode csrf="$(tk $A/cashbook.php $
 eq "thu chi tay: nhat ky co dung 1 dong, du so tien va ly do" "1" "$(curl -s -b $CJ "$A/activity_log.php?action=CASHBOOK_ADD" | grep 'Mua nuoc uong reg' | grep -c '12\.345')"
 eq "nhat ky co dong tu doi mat khau cua nhan vien" "1" "$(curl -s -b $CJ "$A/activity_log.php?action=PASSWORD_CHANGE" | grep -c 'zzreg_cash@example.com')"
 
-echo "== 6zz. So ke toan S1a..S3a, chuyen quy, sua ton, bien the, bang luong; cong no va huy phieu thu chi (hai cua hang thu rieng, chay cung luc)"
+echo "== 6zz. So ke toan S1a..S3a, chuyen quy, sua ton, bien the, bang luong; cong no va huy phieu thu chi ; lo hang (ba cua hang thu rieng, chay cung luc)"
 python tools/cong_no_test.py "$A" 2> "$W/no.loi" | tr -d '\r' > "$W/no.txt" & CN=$!
+python tools/lo_hang_test.py "$A" 2> "$W/lo.loi" | tr -d '\r' > "$W/lo.txt" & LH=$!
 python tools/so_ke_toan_test.py "$A" 2> "$W/skt.loi" | tr -d '\r' > "$W/skt.txt"
-wait $CN
+wait $CN $LH
 eq "kich ban so ke toan chay het, khong loi giua chung" "1|" "$(grep -c '^doi chieu so lieu' "$W/skt.txt")|$(tail -1 "$W/skt.loi" | cut -c1-160)"
 eq "kich ban cong no chay het, khong loi giua chung" "1|" "$(grep -c '^doi chieu cong no' "$W/no.txt")|$(tail -1 "$W/no.loi" | cut -c1-160)"
-while IFS=$'\t' read -r n m t; do eq "$n" "$m" "$t"; done < <(cat "$W/skt.txt" "$W/no.txt")
+eq "kich ban lo hang chay het, khong loi giua chung" "1|" "$(grep -c '^doi chieu lo hang' "$W/lo.txt")|$(tail -1 "$W/lo.loi" | cut -c1-160)"
+while IFS=$'\t' read -r n m t; do eq "$n" "$m" "$t"; done < <(cat "$W/skt.txt" "$W/no.txt" "$W/lo.txt")
 
 echo "== 7. Doi chieu so lieu sau toan bo kich ban"
 DC=$(curl -s -b $CJ $A/doi_chieu.php)

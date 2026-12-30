@@ -40,6 +40,12 @@ $items = $pdo->prepare(
 );
 $items->execute([$id]);
 $items = $items->fetchAll();
+$loCua = [];
+$lo = $pdo->prepare('SELECT tb.* FROM stock_transfer_batches tb JOIN stock_transfer_items i ON i.id = tb.transfer_item_id WHERE i.transfer_id = ? ORDER BY tb.id');
+$lo->execute([$id]);
+foreach ($lo->fetchAll() as $r) {
+    $loCua[$r['transfer_item_id']][] = 'lô ' . $r['lot_number'] . ($r['expiry_date'] ? ', hạn ' . date('d/m/Y', strtotime($r['expiry_date'])) : '') . ': ' . fmtQty($r['quantity']);
+}
 
 require_once __DIR__ . '/inc_header.php';
 ?>
@@ -92,7 +98,8 @@ $statusLabels = ['IN_TRANSIT' => ['Đang vận chuyển', 'badge-gray'], 'COMPLE
     <tbody>
       <?php foreach ($items as $it): ?>
         <tr>
-          <td><?= e($it['product_name']) ?><?php if ($it['variant_name']): ?> <span class="muted">(<?= e($it['variant_name']) ?>)</span><?php endif; ?></td>
+          <td><?= e($it['product_name']) ?><?php if ($it['variant_name']): ?> <span class="muted">(<?= e($it['variant_name']) ?>)</span><?php endif; ?>
+            <?php foreach ($loCua[$it['id']] ?? [] as $dong): ?><div class="muted" style="font-size:12px;"><?= e($dong) ?></div><?php endforeach; ?></td>
           <td class="text-right" style="font-weight:600;"><?= fmtQty($it['quantity']) ?></td>
         </tr>
       <?php endforeach; ?>

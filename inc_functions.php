@@ -253,6 +253,7 @@ function generateTenantExportSql(int $tid): string
         'production_items' => "production_id IN (SELECT id FROM productions WHERE tenant_id = $tid)",
         'recurring_runs' => "recurring_id IN (SELECT id FROM recurring_expenses WHERE tenant_id = $tid)",
         'order_item_batches' => "order_item_id IN ($orderItemSub)",
+        'stock_transfer_batches' => "transfer_item_id IN (SELECT ti.id FROM stock_transfer_items ti JOIN stock_transfers t ON t.id = ti.transfer_id WHERE t.from_branch_id IN ($branchSub))",
         'order_auto_deductions' => "order_id IN ($orderSub)",
         'order_shelf_deductions' => "order_id IN ($orderSub)",
         'payment_reminders' => "order_id IN ($orderSub)",
@@ -1134,6 +1135,58 @@ function truLoHangFEFO(PDO $pdo, int $productId, int $branchId, float $qty): arr
         $remaining -= $take;
     }
     return $taken;
+}
+
+/** Cong hang vao lo cung so lo, cung han dung o chi nhanh; chua co thi mo lo moi. */
+function congLoHang(PDO $pdo, int $productId, int $branchId, string $soLo, ?string $hanDung, float $qty): void
+{
+    $st = $pdo->prepare('SELECT id FROM product_batches WHERE product_id = ? AND branch_id = ? AND lot_number = ? AND expiry_date <=> ? ORDER BY id LIMIT 1 FOR UPDATE');
+    $st->execute([$productId, $branchId, $soLo, $hanDung]);
+    if ($id = $st->fetchColumn()) {
+        $pdo->prepare('UPDATE product_batches SET quantity = quantity + ? WHERE id = ?')->execute([$qty, $id]);
+    } else {
+        $pdo->prepare('INSERT INTO product_batches (product_id, branch_id, lot_number, expiry_date, quantity) VALUES (?,?,?,?,?)')
+            ->execute([$productId, $branchId, $soLo, $hanDung, $qty]);
+    }
+}
+
+/**
+ * Tra hang nha cung cap: tru lo nhap theo chinh phieu do truoc. Phan con lai la hang khong ghi lo thi khong dung toi lo khac,
+ * tru khi tong cac lo dang vuot ton kho. Goi sau khi da tru ton kho.
+ */
+function truLoTraNcc(PDO $pdo, int $productId, int $branchId, int $receiptId, float $qty): void
+{
+    $st = $pdo->prepare('SELECT id, quantity FROM product_batches WHERE product_id = ? AND branch_id = ? AND receipt_id = ? AND quantity > 0 ORDER BY (expiry_date IS NULL), expiry_date, id FOR UPDATE');
+    $st->execute([$productId, $branchId, $receiptId]);
+    foreach ($st->fetchAll() as $b) {
+        $lay = min($qty, (float) $b['quantity']);
+        if ($lay <= 0) break;
+        $pdo->prepare('UPDATE product_batches SET quantity = quantity - ? WHERE id = ?')->execute([$lay, $b['id']]);
+        $qty -= $lay;
+    }
+    if ($qty <= 0) return;
+    $so = static function (string $sql) use ($pdo, $productId, $branchId): float {
+        $st = $pdo->prepare($sql . ' FOR UPDATE');
+        $st->execute([$productId, $branchId]);
+        return (float) array_sum($st->fetchAll(PDO::FETCH_COLUMN));
+    };
+    $vuot = $so('SELECT quantity FROM product_batches WHERE product_id = ? AND branch_id = ? AND quantity > 0')
+        - max(0.0, $so('SELECT quantity FROM inventory WHERE product_id = ? AND branch_id = ? AND variant_id IS NULL'));
+    if ($vuot > 0) truLoHangFEFO($pdo, $productId, $branchId, min($qty, $vuot));
+}
+
+/** Dua cac lo da ghi theo dong phieu chuyen vao mot chi nhanh. $veLoCu: huy phieu, tra ve dung lo da lay neu lo con. */
+function nhanLoChuyenKho(PDO $pdo, int $transferItemId, int $productId, int $branchId, bool $veLoCu): void
+{
+    $st = $pdo->prepare('SELECT * FROM stock_transfer_batches WHERE transfer_item_id = ? ORDER BY id');
+    $st->execute([$transferItemId]);
+    foreach ($st->fetchAll() as $r) {
+        if ($veLoCu && $r['batch_id']) {
+            $pdo->prepare('UPDATE product_batches SET quantity = quantity + ? WHERE id = ?')->execute([$r['quantity'], $r['batch_id']]);
+        } else {
+            congLoHang($pdo, $productId, $branchId, $r['lot_number'], $r['expiry_date'], (float) $r['quantity']);
+        }
+    }
 }
 
 /**

@@ -76,7 +76,7 @@ require_once __DIR__ . '/inc_header.php';
     <li><b>Nhiều đơn cùng lúc</b>: mở nhiều tab đơn hàng song song ở đầu màn hình khi có khách chờ xử lý riêng (giữ đơn 1 lại, bán tiếp đơn 2).</li>
     <li><b>Bán offline</b>: nếu mất mạng giữa lúc bán, đơn vẫn được lưu tạm trên máy và tự động đồng bộ lên hệ thống khi có mạng trở lại — có banner báo khi đang offline.</li>
     <li><b>Combo</b>: sản phẩm loại combo khi bán sẽ tự trừ kho của từng sản phẩm thành phần bên trong.</li>
-    <li><b>Bán theo lô (FEFO)</b>: nếu sản phẩm có khai báo lô/hạn dùng, hệ thống tự trừ lô hết hạn sớm nhất trước.</li>
+    <li><b>Bán theo lô (FEFO)</b>: nếu sản phẩm có khai báo lô/hạn dùng, hệ thống tự trừ lô hết hạn sớm nhất trước. Chuyển kho thì lô đi theo hàng sang chi nhánh nhận; trả nhà cung cấp trừ đúng lô của phiếu nhập; sản xuất trừ lô nguyên liệu.</li>
     <li><b>Chiết khấu</b>: có thể chiết khấu tay theo % hoặc số tiền (F6), áp mã giảm giá, và tự động cộng chiết khấu hạng khách hàng thân thiết — tổng chiết khấu cộng dồn được giới hạn tối đa 50% giá trị đơn để tránh nhập nhầm.</li>
     <li><b>Công nợ một phần</b>: chọn khách hàng (theo SĐT) thì có thể cho khách trả một phần, phần còn lại ghi nợ.</li>
     <li><b>Đổi điểm tích lũy</b>: khách hàng thân thiết tích điểm theo doanh số, đổi được quà trong phần Quà tặng.</li>

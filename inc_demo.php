@@ -537,6 +537,7 @@ function xoaToanBoDuLieuKinhDoanh(PDO $pdo, int $tenantId): void
         ["DELETE FROM purchase_orders WHERE branch_id IN ($in)", 1, 0],
         ["DELETE FROM stock_take_items WHERE take_id IN (SELECT id FROM stock_takes WHERE branch_id IN ($in))", 1, 0],
         ["DELETE FROM stock_takes WHERE branch_id IN ($in)", 1, 0],
+        ["DELETE FROM stock_transfer_batches WHERE transfer_item_id IN (SELECT id FROM stock_transfer_items WHERE transfer_id IN (SELECT id FROM stock_transfers WHERE from_branch_id IN ($in)))", 1, 0],
         ["DELETE FROM stock_transfer_items WHERE transfer_id IN (SELECT id FROM stock_transfers WHERE from_branch_id IN ($in))", 1, 0],
         ["DELETE FROM stock_transfers WHERE from_branch_id IN ($in)", 1, 0],
         ["DELETE FROM gift_redemptions WHERE customer_id IN ($custs)", 0, 1],

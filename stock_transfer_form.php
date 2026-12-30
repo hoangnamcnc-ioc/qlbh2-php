@@ -95,6 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 );
                 foreach ($lines as [$pid, $vid, $qty]) {
                     $itemStmt->execute([$transferId, $pid, $vid, $qty]);
+                    $dongId = (int) $pdo->lastInsertId();
 
                     // Trừ kho chi nhánh chuyển ngay (hàng đang trên đường đi, chưa cộng vào chi
                     // nhánh nhận — chỉ cộng khi chi nhánh nhận xác nhận đã nhận hàng, xem
@@ -105,6 +106,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     } else {
                         $pdo->prepare('UPDATE inventory SET quantity = quantity - ? WHERE branch_id = ? AND product_id = ? AND variant_id IS NULL')
                             ->execute([$qty, $fromBranchId, $pid]);
+                        // Lo di theo hang: ghi lai so lo, han dung de cong vao kho nhan, hoac tra ve khi huy phieu.
+                        foreach (truLoHangFEFO($pdo, $pid, $fromBranchId, $qty) as [$loId, $lay]) {
+                            $pdo->prepare('INSERT INTO stock_transfer_batches (transfer_item_id, batch_id, lot_number, expiry_date, quantity) SELECT ?, id, lot_number, expiry_date, ? FROM product_batches WHERE id = ?')
+                                ->execute([$dongId, $lay, $loId]);
+                        }
                     }
                 }
 
