@@ -746,7 +746,7 @@ eq "nhat ky co dong tu doi mat khau cua nhan vien" "1" "$(curl -s -b $CJ "$A/act
 echo "== 6zz. So ke toan S1a..S3a, chuyen quy, sua ton, bien the, bang luong; cong no va huy phieu thu chi ; lo hang; duyet don va hoa hong (bon cua hang thu rieng, chay cung luc)"
 python tools/cong_no_test.py "$A" 2> "$W/no.loi" | tr -d '\r' > "$W/no.txt" & CN=$!
 python tools/lo_hang_test.py "$A" 2> "$W/lo.loi" | tr -d '\r' > "$W/lo.txt" & LH=$!
-python tools/don_duyet_test.py "$A" 2> "$W/dv.loi" | tr -d '\r' > "$W/dv.txt" & DV=$!
+python tools/don_duyet_test.py "$A" "$A/_chk_probe.php?key=$KEY" 2> "$W/dv.loi" | tr -d '\r' > "$W/dv.txt" & DV=$!
 python tools/so_ke_toan_test.py "$A" 2> "$W/skt.loi" | tr -d '\r' > "$W/skt.txt"
 wait $CN $LH $DV
 eq "kich ban so ke toan chay het, khong loi giua chung" "1|" "$(grep -c '^doi chieu so lieu' "$W/skt.txt")|$(tail -1 "$W/skt.loi" | cut -c1-160)"

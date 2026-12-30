@@ -3,6 +3,7 @@ require_once __DIR__ . '/inc_header.php';
 
 $pdo = db();
 $tenantId = currentTenantId();
+nhaDonOnlineQuaHan($pdo, $tenantId);
 $branchId = effectiveBranchId($currentUser);
 $canSwitchBranch = hasRole('ADMIN', 'MANAGER');
 if ($canSwitchBranch) {

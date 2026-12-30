@@ -21,6 +21,10 @@ if ($action === 'show') {   // ban lai bien the da an
 if ($action === 'split') {   // hang da co ton truoc khi tach bien the: chuyen so ton chung sang 1 bien the
     $branchId = postInt('branch_id');
     $sl = postQty('quantity');
+    $gioiHan = chiNhanhDuocSuaTon($currentUser);
+    if ($gioiHan && $branchId !== $gioiHan) {
+        redirect('product_form.php?id=' . $productId . '&variant_error=' . urlencode(LOI_SUA_TON_CHI_NHANH_KHAC) . '#bien-the');
+    }
     $loi = null;
     $pdo->beginTransaction();
     $st = $pdo->prepare(

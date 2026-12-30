@@ -19,6 +19,10 @@ if ($id) {
 $groupsStmt = $pdo->prepare('SELECT * FROM customer_groups WHERE tenant_id = ? ORDER BY name');
 $groupsStmt->execute([$tenantId]);
 $groups = $groupsStmt->fetchAll();
+// Nhom co bang gia rieng (gia si): chi quan ly va chu cua hang duoc dua khach vao hoac ra.
+$nhomGiaRieng = array_map('intval', array_column(array_filter($groups, static fn($g) => $g['price_list_id']), 'id'));
+$nhomCu = (int) ($customer['group_id'] ?? 0);
+$khoaNhom = !isManagerTier() && in_array($nhomCu, $nhomGiaRieng, true);
 $staffStmt = $pdo->prepare('SELECT id, name FROM users WHERE is_active = 1 AND tenant_id = ? ORDER BY name');
 $staffStmt->execute([$tenantId]);
 $staffList = $staffStmt->fetchAll();
@@ -31,6 +35,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $groupId = post('group_id') ?: null;
     if ($groupId && !in_array((int) $groupId, array_map('intval', array_column($groups, 'id')), true)) {
         $groupId = null;
+    }
+    if ($khoaNhom) {
+        $groupId = $nhomCu;
+    } elseif (!isManagerTier() && in_array((int) $groupId, $nhomGiaRieng, true)) {
+        $error = 'Nhóm khách này có bảng giá riêng. Vui lòng nhờ Quản lý chọn nhóm cho khách.';
     }
     $birthday = post('birthday') ?: null;
     $gender = in_array($_POST['gender'] ?? '', ['MALE', 'FEMALE', 'OTHER'], true) ? $_POST['gender'] : null;
@@ -150,13 +159,14 @@ require_once __DIR__ . '/inc_header.php';
     <div class="grid-2">
       <div class="field">
         <label>Nhóm khách hàng</label>
-        <div style="display:flex;gap:6px;"><select class="input" style="flex:1;min-width:0;" id="f-group" name="group_id">
+        <div style="display:flex;gap:6px;"><select class="input" style="flex:1;min-width:0;" id="f-group" name="group_id"<?= $khoaNhom ? ' disabled' : '' ?>>
           <option value="">— Không nhóm —</option>
-          <?php foreach ($groups as $g): ?>
+          <?php foreach ($groups as $g): if (!isManagerTier() && !$khoaNhom && in_array((int) $g['id'], $nhomGiaRieng, true)) continue; ?>
             <option value="<?= (int) $g['id'] ?>" <?= ($customer['group_id'] ?? null) == $g['id'] ? 'selected' : '' ?>><?= e($g['name']) ?></option>
           <?php endforeach; ?>
         </select>
         <?= nutThemNhanhDanhMuc('f-group', 'customer_group', 'nhóm khách hàng') ?></div>
+        <?php if (!isManagerTier() && $nhomGiaRieng): ?><div class="muted" style="font-size:12px;margin-top:4px;">Nhóm có bảng giá riêng do Quản lý chọn.</div><?php endif; ?>
       </div>
       <div class="field">
         <label>Nhân viên phụ trách</label>

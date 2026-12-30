@@ -15,6 +15,7 @@ $keyword = trim((string) ($_GET['q'] ?? ''));
 
 $pdo = db();
 $tenantId = currentTenantId();
+nhaDonOnlineQuaHan($pdo, $tenantId);
 $staffListStmt = $pdo->prepare('SELECT id, name FROM users WHERE tenant_id = ? ORDER BY name');
 $staffListStmt->execute([$tenantId]);
 $staffList = $staffListStmt->fetchAll();

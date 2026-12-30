@@ -4,6 +4,7 @@ require_once __DIR__ . '/inc_header.php';
 $pdo = db();
 $today = date('Y-m-d 00:00:00');
 $tenantId = currentTenantId();
+nhaDonOnlineQuaHan($pdo, $tenantId);
 $branchesStmt = $pdo->prepare('SELECT id, name FROM branches WHERE tenant_id = ? ORDER BY name');
 $branchesStmt->execute([$tenantId]);
 $branches = $branchesStmt->fetchAll();

@@ -35,6 +35,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Đường dẫn này đã có cửa hàng khác dùng, vui lòng chọn tên khác.';
     } else {
         setSetting('online_shop_enabled', $enabled);
+        if (isset($_POST['online_hold_hours'])) {
+            setSetting('online_hold_hours', (string) max(0, min(720, (int) $_POST['online_hold_hours'])));
+        }
         if ($slug !== '') {
             setSetting('shop_slug', $slug);
         }
@@ -98,6 +101,11 @@ require_once __DIR__ . '/inc_header.php';
       <label>Đường dẫn cửa hàng (shop.php?s=…)</label>
       <input class="input" name="shop_slug" value="<?= e($shopSlug) ?>" placeholder="vd: cua-hang-minh-anh" style="max-width:320px;">
       <div class="muted" style="font-size:12px;margin-top:4px;">Đổi đường dẫn thì link đã gửi khách trước đó sẽ không còn dùng được.</div>
+    </div>
+    <div class="field">
+      <label for="f-hold">Giữ hàng cho đơn chưa duyệt (giờ)</label>
+      <input class="input" id="f-hold" type="number" min="0" max="720" step="1" name="online_hold_hours" value="<?= gioGiuDonOnline($tenantId) ?>" style="max-width:120px;">
+      <div class="muted" style="font-size:12px;margin-top:4px;">Quá số giờ này mà chưa duyệt và khách chưa trả tiền, đơn tự hủy và hàng về lại kho. Nhập 0 để không tự hủy.</div>
     </div>
     <label style="font-weight:400;"><input type="checkbox" name="enabled" <?= $enabled ? 'checked' : '' ?>> Mở nhận đặt hàng online</label>
     <p class="muted" style="font-size:12px;margin:6px 0 12px;">Tắt tạm thời khi hết hàng/nghỉ bán mà không cần gỡ đường dẫn đã chia sẻ.</p>

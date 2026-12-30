@@ -14,6 +14,7 @@ $branchId = hasRole('ADMIN', 'MANAGER') ? (int) ($_GET['branch_id'] ?? 0) : effe
 if ($branchId && !in_array($branchId, array_map('intval', array_column($branches, 'id')), true)) {
     $branchId = 0;
 }
+$cnSuaTon = chiNhanhDuocSuaTon($currentUser);
 $q = trim($_GET['q'] ?? '');
 $lowOnly = isset($_GET['low_only']);
 
@@ -66,6 +67,7 @@ $inventories = $stmt->fetchAll();
   <?php endif; ?>
 </div>
 
+<?php if (!empty($_GET['err'])): ?><div class="alert alert-error"><?= e($_GET['err']) ?></div><?php endif; ?>
 <form style="margin-bottom:16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
   <input type="text" name="q" class="input" style="max-width:260px;" placeholder="Tìm theo tên sản phẩm hoặc SKU..." value="<?= e($q) ?>">
   <?php if (hasRole('ADMIN', 'MANAGER')): ?>
@@ -95,7 +97,7 @@ $inventories = $stmt->fetchAll();
           <td class="xep-ten"><a href="product_form.php?id=<?= (int) $inv['product_id'] ?>"><?= e($inv['product_name']) ?><?php if ($inv['variant_name']): ?> <span class="muted">(<?= e($inv['variant_name']) ?>)</span><?php endif; ?></a><?php if ($inv['chua_chia']): ?> <a href="product_form.php?id=<?= (int) $inv['product_id'] ?>#bien-the" class="badge badge-red" title="Hàng này bán theo biến thể, số tồn chưa chia thì chưa bán được">Chưa chia biến thể</a><?php endif; ?></td>
           <td><?= e($inv['branch_name']) ?></td>
           <td class="text-right" style="font-weight:600;">
-            <?php if (hasRole('ADMIN', 'MANAGER')): ?>
+            <?php if (hasRole('ADMIN', 'MANAGER') && (!$cnSuaTon || (int) $inv['branch_id'] === $cnSuaTon)): ?>
               <form method="post" action="inventory_save.php" style="display:inline-flex;gap:4px;align-items:center;justify-content:flex-end;" onsubmit="return confirm('Đặt lại số tồn của mặt hàng này? Nếu hàng đã có mua bán, phần chênh lệch được ghi thành phiếu kiểm hàng.')">
                 <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
                 <input type="hidden" name="product_id" value="<?= (int) $inv['product_id'] ?>">

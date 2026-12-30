@@ -42,6 +42,11 @@ if ($productId && $branchId) {
         redirect($redirectTo);
     }
 
+    $gioiHan = chiNhanhDuocSuaTon($currentUser);
+    if ($gioiHan && $branchId !== $gioiHan) {
+        redirect($redirectTo . (str_contains($redirectTo, '?') ? '&' : '?') . 'err=' . urlencode(LOI_SUA_TON_CHI_NHANH_KHAC));
+    }
+
     $pdo->beginTransaction();
     $stmt = $pdo->prepare('SELECT quantity FROM inventory WHERE branch_id = ? AND product_id = ? AND variant_id <=> ? FOR UPDATE');
     $stmt->execute([$branchId, $productId, $variantId]);

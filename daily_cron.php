@@ -85,6 +85,13 @@ echo 'Can doi phieu nhap: ' . canDoiPhieuNhapCu($pdo) . " nha cung cap.\n";
 // Tien khach tra no truc tiep truoc day chua tru vao don nao: tuong tu.
 echo 'Can doi no khach: ' . canDoiNoKhach($pdo) . " khach.\n";
 
+// Don khach dat online qua gio giu ma chua duyet: huy, nha hang.
+$nha = 0;
+foreach ($pdo->query('SELECT id FROM tenants WHERE is_active = 1')->fetchAll(PDO::FETCH_COLUMN) as $tid) {
+    $nha += nhaDonOnlineQuaHan($pdo, (int) $tid);
+}
+echo "Don online qua han chua duyet: da huy $nha don.\n";
+
 // Gui lai cac email dang cho trong hang doi (SMTP chap chon truoc do).
 $flushed = mailQueueFlush(20);
 echo "Hang doi email: da xu ly $flushed thu.\n";

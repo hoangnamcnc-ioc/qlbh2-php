@@ -67,6 +67,7 @@ if (!$systemUserId) {
     redirect('shop.php?' . $shopQ . 'err=' . urlencode('Cửa hàng chưa sẵn sàng nhận đơn online.'));
 }
 
+nhaDonOnlineQuaHan($pdo, $shopTenantId);   // nha hang cua cac don bo quen truoc khi xet con du hang khong
 try {
     $pdo->beginTransaction();
 
@@ -127,8 +128,8 @@ try {
     )->execute([$code, $branchId, $customerId, $systemUserId, $subTotal, $subTotal, $customerAddress, $note, $channelId]);
     $orderId = (int) $pdo->lastInsertId();
 
-    $pdo->prepare('INSERT INTO order_status_history (order_id, from_status, to_status, changed_by_id) VALUES (?, NULL, "DRAFT", ?)')
-        ->execute([$orderId, $systemUserId]);
+    $pdo->prepare('INSERT INTO order_status_history (order_id, from_status, to_status, note, changed_by_id) VALUES (?, NULL, "DRAFT", ?, ?)')
+        ->execute([$orderId, GHI_CHU_KHACH_DAT, $systemUserId]);
 
     $itemStmt = $pdo->prepare('INSERT INTO order_items (order_id, product_id, quantity, unit_price, line_total, cost_price) VALUES (?,?,?,?,?,?)');
     foreach ($lineData as [$productId, $qty, $unitPrice, $lineTotal, $inventoryId, $costPrice]) {

@@ -14,6 +14,7 @@ $variantInventories = [];
 $branchesStmt = $pdo->prepare('SELECT * FROM branches WHERE tenant_id = ? ORDER BY name');
 $branchesStmt->execute([$tenantId]);
 $branches = $branchesStmt->fetchAll();
+$cnSuaTon = chiNhanhDuocSuaTon($currentUser);
 $categoriesStmt = $pdo->prepare('SELECT * FROM categories WHERE tenant_id = ? ORDER BY name');
 $categoriesStmt->execute([$tenantId]);
 $categories = $categoriesStmt->fetchAll();
@@ -233,7 +234,7 @@ require_once __DIR__ . '/inc_header.php';
 </div>
 
 <?php if (!empty($success)): ?><div class="alert alert-success"><?= e($success) ?></div><?php endif; ?>
-<?php if ($error): ?><div class="alert alert-error"><?= e($error) ?></div><?php endif; ?>
+<?php if ($error || !empty($_GET['err'])): ?><div class="alert alert-error"><?= e($error ?: $_GET['err']) ?></div><?php endif; ?>
 <?php if (!empty($_GET['loi_anh'])): ?><div class="alert alert-error">Ảnh chưa được thêm: <?= e((string) $_GET['loi_anh']) ?></div><?php endif; ?>
 
 <?php if ($product): ?>
@@ -435,6 +436,9 @@ require_once __DIR__ . '/inc_header.php';
 <div class="card" style="max-width:640px;padding:0;">
   <?php foreach ($branches as $b): ?>
     <?php $inv = $inventories[$b['id']] ?? ['quantity' => 0, 'min_stock' => 0, 'max_stock' => null, 'storage_location' => '']; ?>
+    <?php if ($cnSuaTon && (int) $b['id'] !== $cnSuaTon): ?>
+      <div style="display:flex;gap:10px;padding:12px 16px;border-top:1px solid #f1f5f9;font-size:14px;"><span style="flex:1;font-weight:500;"><?= e($b['name']) ?></span><span class="muted">SL: <?= fmtQty($inv['quantity']) ?></span></div>
+    <?php continue; endif; ?>
     <form method="post" action="inventory_save.php" style="display:flex;align-items:center;gap:10px;padding:12px 16px;border-top:1px solid #f1f5f9;flex-wrap:wrap;">
       <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
       <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">
@@ -472,7 +476,7 @@ require_once __DIR__ . '/inc_header.php';
   <div class="muted" style="max-width:640px;margin-bottom:12px;font-size:13px;">
     <?= $bienTheBan ? 'Sản phẩm này bán theo biến thể — mỗi biến thể có giá và tồn kho riêng theo từng chi nhánh.' : 'Các biến thể đều đã ẩn nên sản phẩm này đang bán như hàng không có biến thể.' ?>
   </div>
-  <?php foreach ($bienTheBan ? $branches : [] as $b): $chung = (float) ($inventories[$b['id']]['quantity'] ?? 0); if ($chung <= 0) continue; ?>
+  <?php foreach ($bienTheBan ? $branches : [] as $b): $chung = (float) ($inventories[$b['id']]['quantity'] ?? 0); if ($chung <= 0 || ($cnSuaTon && (int) $b['id'] !== $cnSuaTon)) continue; ?>
     <form method="post" action="variant_update.php" class="card" style="max-width:640px;margin-bottom:12px;border-color:#f59e0b;background:#fffbeb;">
       <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="split">
       <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>"><input type="hidden" name="branch_id" value="<?= (int) $b['id'] ?>">
@@ -528,6 +532,9 @@ require_once __DIR__ . '/inc_header.php';
       </form>
       <?php foreach ($branches as $b): ?>
         <?php $inv = $variantInventories[$v['id']][$b['id']] ?? ['quantity' => 0, 'min_stock' => 0]; ?>
+        <?php if ($cnSuaTon && (int) $b['id'] !== $cnSuaTon): ?>
+          <div style="display:flex;gap:12px;padding:8px 0;border-top:1px solid #f1f5f9;font-size:13px;"><span style="flex:1;"><?= e($b['name']) ?></span><span class="muted">SL: <?= fmtQty($inv['quantity']) ?></span></div>
+        <?php continue; endif; ?>
         <form method="post" action="inventory_save.php" style="display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid #f1f5f9;">
           <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
           <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">

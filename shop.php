@@ -21,6 +21,7 @@ $enabled = getSettingForTenant($shopTenantId, 'online_shop_enabled', '1') === '1
 
 $products = [];
 if ($branch && $enabled) {
+    nhaDonOnlineQuaHan($pdo, $shopTenantId);
     $products = $pdo->prepare(
         "SELECT p.id, p.name, p.sku, p.sell_price, p.product_type, p.unit, c.name AS category_name,
                 COALESCE(i.quantity, 0) AS qty,

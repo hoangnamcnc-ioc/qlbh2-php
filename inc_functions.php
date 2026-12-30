@@ -463,6 +463,17 @@ function chiNhanhGhiPhieu(array $user): int
     return $cn && $cn['is_active'] ? (int) $cn['id'] : effectiveBranchId($user);
 }
 
+/**
+ * Quan ly da gan chi nhanh chi duoc dat lai so ton cua chi nhanh do (ke ca khi dang chon ban tai chi nhanh khac).
+ * Chu cua hang va quan ly khong gan chi nhanh nao thi sua duoc tat ca. Tra ve 0 la khong gioi han.
+ */
+function chiNhanhDuocSuaTon(array $user): int
+{
+    return $user['role'] === 'ADMIN' ? 0 : (int) ($user['branch_id'] ?? 0);
+}
+
+const LOI_SUA_TON_CHI_NHANH_KHAC = 'Bạn chỉ sửa được tồn kho của chi nhánh mình phụ trách.';
+
 /** Ten cac chi nhanh dang hoat dong [id => ten]; cua hang chi co mot chi nhanh thi tra ve rong (khong can hien o chon). */
 function tenChiNhanhNeuNhieu(): array
 {
@@ -1195,7 +1206,7 @@ function nhanLoChuyenKho(PDO $pdo, array $dong, int $branchId, bool $veLoCu): vo
  * (so quy/cong no/diem/coupon/bao hanh), doi trang thai CANCELLED va ghi lich su. Dung chung cho order_cancel.php va
  * khi van don chuyen sang "Da hoan" (hang quay ve shop).
  */
-function huyDonHangTrongGiaoDich(PDO $pdo, array $order, int $userId, ?string $reason): void
+function huyDonHangTrongGiaoDich(PDO $pdo, array $order, int $userId, ?string $reason, ?array $nguoiGhi = null): void
 {
     $orderId = (int) $order['id'];
     $items = $pdo->prepare('SELECT * FROM order_items WHERE order_id = ?');
@@ -1225,7 +1236,53 @@ function huyDonHangTrongGiaoDich(PDO $pdo, array $order, int $userId, ?string $r
     $pdo->prepare("UPDATE orders SET status = 'CANCELLED' WHERE id = ?")->execute([$orderId]);
     $pdo->prepare('INSERT INTO order_status_history (order_id, from_status, to_status, note, changed_by_id) VALUES (?,?,"CANCELLED",?,?)')
         ->execute([$orderId, $order['status'], $reason, $userId]);
-    logActivity('ORDER_CANCEL', $order['code'] . ', ' . money((float) $order['total_amount']) . ($reason ? ', lý do: ' . $reason : ''));
+    logActivity('ORDER_CANCEL', $order['code'] . ', ' . money((float) $order['total_amount']) . ($reason ? ', lý do: ' . $reason : ''), $nguoiGhi);
+}
+
+/** So gio giu hang cho don khach dat tren trang online ma cua hang chua duyet; 0 la giu mai. */
+function gioGiuDonOnline(int $tenantId): int
+{
+    return max(0, min(720, (int) getSettingForTenant($tenantId, 'online_hold_hours', '48')));
+}
+
+const GHI_CHU_KHACH_DAT = 'Khách đặt trên trang online';
+
+/**
+ * Huy va nha hang cac don khach tu dat tren trang online, qua gio giu ma cua hang chua dong toi (chua duyet lan nao) va chua thu dong nao.
+ * Chi xet don co dong lich su GHI_CHU_KHACH_DAT: don nhan vien lap va don dat truoc ngay co chuc nang nay khong bi dong toi.
+ * Goi khi mo trang dat hang, tong quan, don hang, ban hang va trong daily_cron. Tra ve so don da huy.
+ */
+function nhaDonOnlineQuaHan(PDO $pdo, int $tenantId): int
+{
+    $gio = gioGiuDonOnline($tenantId);
+    if (!$tenantId || !$gio) return 0;
+    $khoaSo = getSettingForTenant($tenantId, 'books_locked_until', '');
+    $dk = "o.source = 'ONLINE' AND o.status = 'DRAFT' AND o.paid_amount <= 0 AND o.created_at < DATE_SUB(NOW(), INTERVAL $gio HOUR)
+        AND EXISTS (SELECT 1 FROM order_status_history h WHERE h.order_id = o.id AND h.from_status IS NULL AND h.note = ?)
+        AND NOT EXISTS (SELECT 1 FROM order_status_history h WHERE h.order_id = o.id AND h.to_status <> 'DRAFT')";
+    $st = $pdo->prepare("SELECT o.id FROM orders o JOIN branches b ON b.id = o.branch_id WHERE b.tenant_id = ? AND DATE(o.created_at) > ? AND $dk ORDER BY o.id LIMIT 50");
+    $st->execute([$tenantId, preg_match('/^\d{4}-\d{2}-\d{2}$/', $khoaSo) ? $khoaSo : '2000-01-01', GHI_CHU_KHACH_DAT]);
+    $so = 0;
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $id) {
+        $pdo->beginTransaction();
+        try {
+            // Khoa dong don roi xet lai: nhan vien co the vua duyet, khach co the vua chuyen khoan.
+            $khoa = $pdo->prepare('SELECT * FROM orders WHERE id = ? FOR UPDATE');
+            $khoa->execute([$id]);
+            $don = $khoa->fetch();
+            $xet = $pdo->prepare("SELECT 1 FROM orders o WHERE o.id = ? AND $dk");
+            $xet->execute([$id, GHI_CHU_KHACH_DAT]);
+            if ($don && $xet->fetchColumn()) {
+                huyDonHangTrongGiaoDich($pdo, $don, (int) $don['sold_by_id'], "Tự hủy: quá $gio giờ chưa duyệt", ['id' => null, 'name' => 'Hệ thống', 'tenant_id' => $tenantId]);
+                $so++;
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            error_log('nhaDonOnlineQuaHan: don ' . $id . ': ' . $e->getMessage());
+        }
+    }
+    return $so;
 }
 
 /** Khoang cach (met) giua 2 toa do GPS theo cong thuc Haversine. */

@@ -281,7 +281,7 @@ require_once __DIR__ . '/inc_header.php';
 <div class="card" style="margin-bottom:16px;">
   <h2 style="font-size:16px;font-weight:700;margin:0 0 10px;">Tính năng mới: đặt hàng qua QR, đối soát chuyển khoản, dữ liệu mẫu</h2>
   <ul style="margin:0 0 0 18px;padding:0;font-size:14px;line-height:1.7;">
-    <li><b>Khách quét QR chọn hàng:</b> Cấu hình → Đặt hàng Online → in poster QR (chung hoặc riêng từng bàn/quầy). Khách quét, chọn hàng, đặt; đơn về mục <a href="orders.php?status=DRAFT">Đặt hàng (chờ xử lý)</a> của trang Đơn hàng. Khách có thể theo dõi đơn bằng mã đơn + số điện thoại.</li>
+    <li><b>Khách quét QR chọn hàng:</b> Cấu hình → Đặt hàng Online → in poster QR (chung hoặc riêng từng bàn/quầy). Khách quét, chọn hàng, đặt; đơn về mục <a href="orders.php?status=DRAFT">Đặt hàng (chờ xử lý)</a> của trang Đơn hàng. Khách có thể theo dõi đơn bằng mã đơn + số điện thoại. Đơn chưa duyệt và chưa trả tiền sau 48 giờ sẽ tự hủy để nhả hàng; đổi số giờ hoặc tắt ở cùng trang.</li>
     <li><b>Thanh toán QR ngân hàng:</b> khai báo tài khoản ở Cấu hình → Thanh toán. Sau khi đặt, khách thấy mã QR đúng số tiền, nội dung là mã đơn.</li>
     <li><b>Tự đối soát chuyển khoản:</b> Tài chính &amp; Báo cáo → Kiểm soát số liệu → <a href="bank_reconcile.php">Đối soát chuyển khoản</a>. Kết nối dịch vụ thông báo biến động số dư (SePay/Casso) bằng địa chỉ và khóa trên trang; tiền về là đơn tự được ghi thu. Giao dịch chưa khớp thì gán tay vào đơn.</li>
     <li><b>QR tại quầy POS:</b> bấm "QR thanh toán" khi khách chuyển khoản; màn hình tự báo "đã nhận tiền" nếu đã kết nối đối soát tự động. Có thể hiện QR cho khách trên "Màn hình khách".</li>

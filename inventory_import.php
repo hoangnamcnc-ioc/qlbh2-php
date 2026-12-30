@@ -9,6 +9,7 @@ $tenantId = currentTenantId();
 $branchesStmt = $pdo->prepare('SELECT id, name FROM branches WHERE tenant_id = ? ORDER BY name');
 $branchesStmt->execute([$tenantId]);
 $branches = $branchesStmt->fetchAll();
+if ($gioiHan = chiNhanhDuocSuaTon($currentUser)) $branches = array_values(array_filter($branches, static fn($b) => (int) $b['id'] === $gioiHan));
 $branchIds = array_map('intval', array_column($branches, 'id'));
 
 $error = null;
