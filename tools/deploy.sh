@@ -56,12 +56,12 @@ if [ "$BAD" -gt 0 ] || [ "$(echo "$RESULT" | grep -c "No syntax errors")" -ne "$
 fi
 echo "Lint server: ${#PHP_FILES[@]} file PHP khong loi cu phap"
 
-for f in "$@"; do
-  case "$f" in
-    *.php) ftp_mv "_chk_$(basename "$f")" "$f" ;;
-    *)     ftp_put "$f" "$f" ;;
-  esac
-done
+# Doi ten tat ca trong MOT phien FTP: trang web chi lan ma cu va moi trong vai giay. Phien loi giua chung thi doi ten tung file con lai.
+Q=(); for f in "${PHP_FILES[@]}"; do Q+=(-Q "RNFR $REMOTE_DIR/_chk_$(basename "$f")" -Q "RNTO $REMOTE_DIR/$f"); done
+if [ "${#Q[@]}" -gt 0 ] && ! curl -s --user "$FTP_USERPASS" "${Q[@]}" "ftp://$HOST/" >/dev/null; then
+  for f in "${PHP_FILES[@]}"; do ftp_mv "_chk_$(basename "$f")" "$f"; done
+fi
+for f in "$@"; do case "$f" in *.php) ;; *) ftp_put "$f" "$f" ;; esac; done
 ftp_del "_chk_lint.php"
 FAIL=0
 for f in "$@"; do

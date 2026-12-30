@@ -24,7 +24,7 @@ PID=$(curl -s -b $W/a "$A/pos_search.php?q=a" | python -c "import sys,json; prin
 post $W/a quote_form.php -d "customer_name=LEAKMARK5&customer_phone=0900000009&valid_days=10&discount=0" --data-urlencode "lines_json=[{\"id\":$PID,\"qty\":1,\"price\":1000,\"name\":\"x\"}]"
 post $W/a hoa_don.php -d "action=add&direction=SALE&symbol=ZZ&number=1&issue_date=$TD&partner_name=LEAKMARK6&amount_before_tax=1000&vat_rate=0&vat_amount="
 post $W/a kiem_ke_quy.php -d "count_date=$TD&q[500000]=1&other_amount=0&note=LEAKMARK7"
-post $W/a nghi_phep.php -d "action=request&leave_type=ANNUAL&from_date=$(date -d '+4 days' +%Y-%m-%d)&to_date=$(date -d '+4 days' +%Y-%m-%d)&reason=LEAKMARK8"
+post $W/a nghi_phep.php -d "action=request&leave_type=ANNUAL&from_date=$(date -d 'next monday' +%Y-%m-%d)&to_date=$(date -d 'next monday' +%Y-%m-%d)&reason=LEAKMARK8"
 UA=$(curl -s -b $W/a "$A/nhan_su.php" | grep -o 'nhan_su.php?id=[0-9]*' | head -1 | grep -o '[0-9]*$')
 post $W/a "nhan_su.php?id=$UA" -d "user_id=$UA&contract_type=INDEFINITE&insured=0&insured_salary=0&region=1&dependents=0&annual_leave_days=12&note=LEAKMARK9"
 M1=$(curl -s -b $W/a "$A/stock_receipt_search.php?q=a" | python -c "import sys,json; d=[x for x in json.load(sys.stdin) if not x['variant_id']]; print(d[0]['id'], d[1]['id'], d[2]['id'])")
@@ -38,6 +38,7 @@ CA=$(curl -s -b $W/a "$A/chi_phi.php" | grep -o 'name="id" value="[0-9]*"' | hea
 IA=$(curl -s -b $W/a "$A/hoa_don.php" | grep -o 'name="id" value="[0-9]*"' | head -1 | grep -o '[0-9]*')
 LA=$(curl -s -b $W/a "$A/nghi_phep.php" | grep -o 'name="id" value="[0-9]*"' | head -1 | grep -o '[0-9]*')
 echo "A ids: quote=$QA expense=$CA invoice=$IA leave=$LA user=$UA finished=$F"
+[ -n "$LA" ] || echo "CHUA KIEM DUOC don phep: cua hang A khong tao duoc don"
 LEAK=0
 chk() { local out; out=$(curl -s -b $W/b "$A/$1"); if echo "$out" | grep -q "LEAKMARK"; then echo "  RO RI  $1"; LEAK=$((LEAK+1)); fi; }
 for p in "chi_phi.php?from=2000-01-01&to=2099-12-31" thue_khac.php "phan_bo.php?tab=asset" "phan_bo.php?tab=prepaid" "phan_bo.php?tab=deferred" quotes.php "quote_view.php?id=$QA" hoa_don.php "hoa_don.php?tab=purchase" "hoa_don.php?tab=missing" kiem_ke_quy.php nghi_phep.php "nhan_su.php" "nhan_su.php?id=$UA" "san_xuat.php?tab=history" "san_xuat.php?tab=recipe&pid=$F" "san_xuat.php?a=recipe&pid=$F" accounting.php payroll.php "nhom.php?g=Nh%C3%A2n%20s%E1%BB%B1"; do chk "$p"; done
