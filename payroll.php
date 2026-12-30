@@ -31,21 +31,6 @@ $cuoiThang = date('Y-m-t', strtotime("$thang-01"));
 $employeesStmt->execute([$tenantId, "$thang-01", $cuoiThang, "$thang-01 00:00:00", "$cuoiThang 23:59:59"]);
 $employees = $employeesStmt->fetchAll();
 
-// Doanh so tinh hoa hong = doanh thu don da hoan thanh do chinh nhan vien ban ra TRU DI phan da
-// bi tra lai trong thang - tranh tinh hoa hong tren doanh thu khach da tra hang, dung theo mau
-// da ap dung o QLBH-SOFT. Loc them qua branches de dam bao dung tenant (phong thu du).
-$revenueStmt = $pdo->prepare(
-    "SELECT COALESCE(SUM(o.total_amount), 0) AS doanh_thu
-     FROM orders o JOIN branches b ON b.id = o.branch_id
-     WHERE o.sold_by_id = ? AND o.status = 'COMPLETED' AND DATE_FORMAT(o.created_at, '%Y-%m') = ? AND b.tenant_id = ?"
-);
-$returnStmt = $pdo->prepare(
-    "SELECT COALESCE(SUM(r.refund_amount), 0) AS tra_hang
-     FROM order_returns r
-     JOIN orders o ON o.id = r.order_id
-     JOIN branches b ON b.id = o.branch_id
-     WHERE o.sold_by_id = ? AND DATE_FORMAT(r.created_at, '%Y-%m') = ? AND b.tenant_id = ?"
-);
 $attendanceStmt = $pdo->prepare(
     "SELECT time_in, time_out FROM attendance WHERE tenant_id = ? AND user_id = ? AND work_date LIKE ?"
 );
@@ -63,11 +48,7 @@ $tongThue = 0;
 $tongLinh = 0;
 $tongBhDn = 0;
 foreach ($employees as $emp) {
-    $revenueStmt->execute([$emp['id'], $thang, $tenantId]);
-    $doanhThuGop = (float) $revenueStmt->fetch()['doanh_thu'];
-    $returnStmt->execute([$emp['id'], $thang, $tenantId]);
-    $traHang = (float) $returnStmt->fetch()['tra_hang'];
-    $doanhSo = max(0, $doanhThuGop - $traHang);
+    $doanhSo = doanhSoHoaHong($pdo, $tenantId, (int) $emp['id'], $thang);
     $hoaHong = $doanhSo * (float) $emp['commission_percent'] / 100;
 
     $attendanceStmt->execute([$tenantId, $emp['id'], $thang . '%']);

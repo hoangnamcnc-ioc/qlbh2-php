@@ -57,7 +57,7 @@ $isGift = $tab === 'GIFT';
 ?>
 <h1 style="font-size:24px;font-weight:600;margin-bottom:6px;">Vật tư tiêu hao và quà tặng</h1>
 <p class="muted" style="margin:0 0 14px;max-width:780px;font-size:14px;">
-  <b>Vật tư tiêu hao</b> (túi nilon, hộp, ly...) tự trừ kho mỗi đơn hoàn tất. <b>Quà tặng theo mốc</b>: đơn đạt mốc tiền thì tự trừ kho phần quà (chỉ áp dụng mốc cao nhất đơn đạt được).
+  <b>Vật tư tiêu hao</b> (túi nilon, hộp, ly...) tự trừ kho mỗi đơn bán tại quầy, đơn online và đơn đặt trước thì trừ lúc duyệt. <b>Quà tặng theo mốc</b>: đơn đạt mốc tiền thì tự trừ kho phần quà (chỉ áp dụng mốc cao nhất đơn đạt được).
   Chỉ trừ tối đa số tồn hiện có tại chi nhánh bán, không làm tồn âm; hủy đơn sẽ hoàn lại kho. Vật tư và quà là các sản phẩm trong danh mục.
 </p>
 <?php if ($error): ?><div class="alert alert-error"><?= e($error) ?></div><?php endif; ?>

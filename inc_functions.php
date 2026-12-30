@@ -1961,7 +1961,7 @@ function soDuNghiPhep(PDO $pdo, int $userId, string $nam, float $quyDinh): array
 
 // ===== Vat tu tieu hao, qua tang theo moc hoa don (tu tru kho) =====
 /**
- * Ap dung cho 1 don vua hoan tat: tru kho cac vat tu tieu hao (vd tui nilon moi don) va qua tang theo moc hoa don (chi bac cao nhat dat duoc).
+ * Ap dung cho 1 don vua ban tai quay hoac vua duyet: tru kho cac vat tu tieu hao (vd tui nilon moi don) va qua tang theo moc hoa don (chi bac cao nhat dat duoc).
  * Chi tru toi da so ton hien co (khong tao ton am). Ghi lai tung dong de truy vet va hoan kho khi huy don.
  */
 function apDungVatTuVaQua(PDO $pdo, int $tenantId, int $branchId, int $orderId, float $orderTotal): void
@@ -1991,7 +1991,23 @@ function apDungVatTuVaQua(PDO $pdo, int $tenantId, int $branchId, int $orderId, 
     }
 }
 
-/** Hoan kho cac vat tu / qua da tru tu dong khi huy don. */
+/**
+ * Doanh so tinh hoa hong cua 1 nhan vien trong thang (yyyy-mm): tien hang cua don da hoan thanh do nguoi do ban, KHONG gom phi giao hang,
+ * tru tien hang khach tra lai trong thang. Bang luong va trang cham cong cua nhan vien dung chung.
+ */
+function doanhSoHoaHong(PDO $pdo, int $tenantId, int $userId, string $thang): float
+{
+    $st = $pdo->prepare("SELECT COALESCE(SUM(GREATEST(0, o.total_amount - o.shipping_fee)), 0) FROM orders o JOIN branches b ON b.id = o.branch_id
+        WHERE o.sold_by_id = ? AND o.status = 'COMPLETED' AND DATE_FORMAT(o.created_at, '%Y-%m') = ? AND b.tenant_id = ?");
+    $st->execute([$userId, $thang, $tenantId]);
+    $ban = (float) $st->fetchColumn();
+    $st = $pdo->prepare("SELECT COALESCE(SUM(r.refund_amount), 0) FROM order_returns r JOIN orders o ON o.id = r.order_id JOIN branches b ON b.id = o.branch_id
+        WHERE o.sold_by_id = ? AND DATE_FORMAT(r.created_at, '%Y-%m') = ? AND b.tenant_id = ?");
+    $st->execute([$userId, $thang, $tenantId]);
+    return max(0.0, $ban - (float) $st->fetchColumn());
+}
+
+/** Hoan kho cac vat tu / qua da tru tu dong khi huy don, lui don ve Dat hang hoac tinh lai khi sua don. */
 function hoanVatTuVaQua(PDO $pdo, int $orderId): void
 {
     $st = $pdo->prepare('SELECT * FROM order_auto_deductions WHERE order_id = ? AND restored = 0');

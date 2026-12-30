@@ -133,8 +133,12 @@ try {
     $itemStmt = $pdo->prepare('INSERT INTO order_items (order_id, product_id, quantity, unit_price, line_total, cost_price) VALUES (?,?,?,?,?,?)');
     foreach ($lineData as [$productId, $qty, $unitPrice, $lineTotal, $inventoryId, $costPrice]) {
         $itemStmt->execute([$orderId, $productId, $qty, $unitPrice, $lineTotal, $costPrice]);
+        $dongId = (int) $pdo->lastInsertId();
         if ($inventoryId) {
             $pdo->prepare('UPDATE inventory SET quantity = quantity - ? WHERE id = ?')->execute([$qty, $inventoryId]);
+        }
+        foreach (truLoHangFEFO($pdo, $productId, $branchId, $qty) as [$loId, $lay]) {
+            $pdo->prepare('INSERT INTO order_item_batches (order_item_id, batch_id, quantity) VALUES (?,?,?)')->execute([$dongId, $loId, $lay]);
         }
     }
 

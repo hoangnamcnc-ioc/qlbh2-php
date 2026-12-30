@@ -31,6 +31,9 @@ if ($order) {
             $pdo->prepare('INSERT INTO order_status_history (order_id, from_status, to_status, note, changed_by_id) VALUES (?,?,?,?,?)')
                 ->execute([$orderId, $order['status'], $prevStatus, 'Lùi bước xử lý (điều chỉnh nhầm)', $currentUser['id']]);
 
+            if ($prevStatus === 'DRAFT') {
+                hoanVatTuVaQua($pdo, $orderId);
+            }
             if ($order['status'] === 'COMPLETED') {
                 // Hoàn tác các tác dụng phụ đã áp dụng lúc đơn được đánh dấu Hoàn thành:
                 // xóa phiếu bảo hành đã tự động tạo cho đơn này, trừ lại điểm tích lũy đã cộng, bỏ phần nợ ghi lúc hoàn thành.

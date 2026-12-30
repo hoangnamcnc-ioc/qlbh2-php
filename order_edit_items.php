@@ -183,6 +183,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ->execute([$subTotal, $discount, $newTotal, $id]);
             capNhatTrangThaiThanhToan($pdo, $id);
 
+            // Don da duyet: tong tien doi thi tinh lai vat tu, qua theo moc.
+            if ($order['status'] !== 'DRAFT' && abs($newTotal - $oldTotal) > 0.001) {
+                hoanVatTuVaQua($pdo, $id);
+                apDungVatTuVaQua($pdo, $tenantId, $branchId, $id, $newTotal);
+            }
+
             // Cong no khach: don da ghi no thi no cua don tang/giam dung bang phan tong tien thay doi.
             if ($order['customer_id'] && $order['status'] !== 'DRAFT') {
                 $orderDebt = congNoConLaiCuaDon($pdo, $id);

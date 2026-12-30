@@ -102,19 +102,7 @@ $me = $pdo->prepare('SELECT hourly_wage, commission_percent FROM users WHERE id 
 $me->execute([$userId, $tenantId]);
 $me = $me->fetch() ?: ['hourly_wage' => 0, 'commission_percent' => 0];
 
-// Doanh so tinh hoa hong giong payroll.php: don hoan thanh do chinh minh ban tru phan da tra.
-$rev = $pdo->prepare(
-    "SELECT COALESCE(SUM(o.total_amount), 0) FROM orders o JOIN branches b ON b.id = o.branch_id
-     WHERE o.sold_by_id = ? AND o.status = 'COMPLETED' AND DATE_FORMAT(o.created_at, '%Y-%m') = ? AND b.tenant_id = ?"
-);
-$rev->execute([$userId, $thang, $tenantId]);
-$doanhThu = (float) $rev->fetchColumn();
-$ret = $pdo->prepare(
-    "SELECT COALESCE(SUM(r.refund_amount), 0) FROM order_returns r JOIN orders o ON o.id = r.order_id JOIN branches b ON b.id = o.branch_id
-     WHERE o.sold_by_id = ? AND DATE_FORMAT(r.created_at, '%Y-%m') = ? AND b.tenant_id = ?"
-);
-$ret->execute([$userId, $thang, $tenantId]);
-$doanhSo = max(0, $doanhThu - (float) $ret->fetchColumn());
+$doanhSo = doanhSoHoaHong($pdo, $tenantId, $userId, $thang);
 $luongGio = round($tongGio * (float) $me['hourly_wage']);
 $hoaHong = $doanhSo * (float) $me['commission_percent'] / 100;
 

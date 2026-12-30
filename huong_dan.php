@@ -189,7 +189,7 @@ require_once __DIR__ . '/inc_header.php';
     <li><b>Chấm công</b>: chọn nhân viên + ngày, nhập giờ vào/giờ ra — hỗ trợ ca làm qua đêm (giờ ra nhỏ hơn giờ vào). Mỗi nhân viên chỉ có 1 bản ghi/ngày, ghi lại lần sau sẽ cập nhật đè lên.</li>
     <li><b>Lịch làm việc</b>: xếp lịch ca làm cho từng nhân viên theo ngày (chỉ để theo dõi, không ảnh hưởng tính lương).</li>
     <li><b>Hồ sơ nhân sự</b>: khai loại hợp đồng, lương đóng bảo hiểm, người phụ thuộc để bảng lương tự trừ bảo hiểm và thuế TNCN. Chưa khai thì chưa trừ.</li>
-    <li><b>Bảng lương</b>: chọn tháng, hệ thống tự tính cho từng nhân viên: <b>Tổng thu nhập = giờ công × lương/giờ + (doanh số bán trong tháng − hàng khách trả) × % hoa hồng</b>; <b>Thực lĩnh = tổng thu nhập − bảo hiểm − thuế TNCN</b>. Không có lương cứng, ngày nào không chấm công thì tính 0 giờ. Trả lương xong bấm nút ghi phiếu chi ngay dưới bảng để vào sổ quỹ và sổ chi phí.</li>
+    <li><b>Bảng lương</b>: chọn tháng, hệ thống tự tính cho từng nhân viên: <b>Tổng thu nhập = giờ công × lương/giờ + (tiền hàng bán trong tháng − hàng khách trả) × % hoa hồng</b>, không tính phí giao hàng; <b>Thực lĩnh = tổng thu nhập − bảo hiểm − thuế TNCN</b>. Không có lương cứng, ngày nào không chấm công thì tính 0 giờ. Trả lương xong bấm nút ghi phiếu chi ngay dưới bảng để vào sổ quỹ và sổ chi phí.</li>
   </ul>
 </div>
 

@@ -29,6 +29,9 @@ if ($order) {
             $pdo->prepare('INSERT INTO order_status_history (order_id, from_status, to_status, changed_by_id) VALUES (?,?,?,?)')
                 ->execute([$orderId, $order['status'], $nextStatus, $currentUser['id']]);
 
+            if ($order['status'] === 'DRAFT') {   // don online, don dat truoc: duyet moi xuat vat tu, qua kem nhu don tai quay
+                apDungVatTuVaQua($pdo, currentTenantId(), (int) $order['branch_id'], $orderId, (float) $order['total_amount']);
+            }
             if ($nextStatus === 'COMPLETED') {
                 createWarrantyCardsForOrder($orderId, $order['customer_id'], $currentUser['id']);
                 if ($order['customer_id']) {
