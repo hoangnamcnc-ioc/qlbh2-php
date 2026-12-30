@@ -1481,17 +1481,19 @@ on('qa-batches', 'click', () => {
     panel.innerHTML = '<div class="muted">Giỏ hàng chưa có sản phẩm.</div>';
     return;
   }
-  const productIds = [...new Set(cart.filter(c => !c.variantId).map(c => c.id))];
+  const productIds = [...new Set(cart.map(c => c.id))];
+  const trongGio = new Set(cart.map(c => c.id + ':' + (c.variantId || 0)));
   panel.innerHTML = '<div class="muted">Đang tải thông tin lô hàng...</div>';
   fetch('pos_batches.php?product_ids=' + productIds.join(','))
     .then(r => r.json())
     .then(data => {
+      data = data.filter(b => trongGio.has(b.product_id + ':' + b.variant_id));
       if (!data.length) {
         panel.innerHTML = '<div class="muted">Các sản phẩm trong giỏ hàng chưa khai báo lô — sẽ bán theo tồn kho thông thường. <a href="batches.php">Khai báo lô hàng</a>.</div>';
         return;
       }
       const byProduct = {};
-      data.forEach(b => { (byProduct[b.product_id] = byProduct[b.product_id] || []).push(b); });
+      data.forEach(b => { const k = b.product_id + ':' + b.variant_id; (byProduct[k] = byProduct[k] || []).push(b); });
       panel.innerHTML = '<b style="font-size:13px;">Lô sẽ tự động được trừ trước (hết hạn sớm nhất trước):</b>' +
         Object.values(byProduct).map(list => {
           const first = list[0];

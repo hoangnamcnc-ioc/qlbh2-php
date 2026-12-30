@@ -103,7 +103,7 @@ function duBaoNhapHang(PDO $pdo, int $tenantId, int $branchId, int $mucTieuNgay)
     // Lo sap het han: so luong con va han gan nhat cua tung san pham
     $minBs = $pdo->prepare(
         "SELECT product_id, expiry_date, SUM(quantity) AS qty FROM product_batches
-         WHERE branch_id = ? AND quantity > 0 AND expiry_date IS NOT NULL GROUP BY product_id, expiry_date ORDER BY expiry_date"
+         WHERE branch_id = ? AND variant_id IS NULL AND quantity > 0 AND expiry_date IS NOT NULL GROUP BY product_id, expiry_date ORDER BY expiry_date"
     );
     $minBs->execute([$branchId]);
     $firstBatch = [];
@@ -363,8 +363,8 @@ function phatHienBatThuong(PDO $pdo, int $tenantId, int $branchId = 0): array
     $ep = [$tenantId];
     $ew = phamViChiNhanh($branchId, $ep, 'b.branch_id');
     $stmt = $pdo->prepare(
-        "SELECT COUNT(*) AS so_lo, COALESCE(SUM(b.quantity * p.cost_price), 0) AS gia_tri
-         FROM product_batches b JOIN products p ON p.id = b.product_id JOIN branches br ON br.id = b.branch_id
+        "SELECT COUNT(*) AS so_lo, COALESCE(SUM(b.quantity * COALESCE(v.cost_price, p.cost_price)), 0) AS gia_tri
+         FROM product_batches b JOIN products p ON p.id = b.product_id LEFT JOIN product_variants v ON v.id = b.variant_id JOIN branches br ON br.id = b.branch_id
          WHERE br.tenant_id = ? AND b.quantity > 0 AND b.expiry_date < CURDATE()$ew"
     );
     $stmt->execute($ep);
@@ -1266,7 +1266,7 @@ function diemSucKhoe(PDO $pdo, int $tenantId, int $branchId): array
     $ep = [$tenantId];
     $ew = phamViChiNhanh($branchId, $ep, 'b2.branch_id');
     $stmt = $pdo->prepare(
-        "SELECT COALESCE(SUM(b2.quantity * p.cost_price), 0) FROM product_batches b2 JOIN products p ON p.id = b2.product_id JOIN branches br ON br.id = b2.branch_id
+        "SELECT COALESCE(SUM(b2.quantity * COALESCE(v.cost_price, p.cost_price)), 0) FROM product_batches b2 JOIN products p ON p.id = b2.product_id LEFT JOIN product_variants v ON v.id = b2.variant_id JOIN branches br ON br.id = b2.branch_id
          WHERE br.tenant_id = ? AND b2.quantity > 0 AND b2.expiry_date < CURDATE()$ew"
     );
     $stmt->execute($ep);

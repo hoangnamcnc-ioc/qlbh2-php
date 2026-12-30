@@ -42,6 +42,13 @@ if ($action === 'split') {   // hang da co ton truoc khi tach bien the: chuyen s
     $dangCo = (float) $st->fetchColumn();
     $st->closeCursor();
     $phieu = datTonKho($pdo, $branchId, (int) $currentUser['id'], [[$productId, null, round((float) $chung - $sl, 3)], [$productId, $variantId, round($dangCo + $sl, 3)]], 'Chia tồn theo biến thể', true);
+    // Lo ghi truoc khi tach bien the di theo so hang duoc chia.
+    foreach (truLoHangFEFO($pdo, $productId, $branchId, $sl) as [$loId, $lay]) {
+        $st = $pdo->prepare('SELECT lot_number, expiry_date FROM product_batches WHERE id = ?');
+        $st->execute([$loId]);
+        $lo = $st->fetch();
+        congLoHang($pdo, $productId, $branchId, $lo['lot_number'], $lo['expiry_date'], $lay, $variantId);
+    }
     logActivity('INVENTORY_SET', "product_id=$productId branch_id=$branchId chia tồn " . fmtQty($sl) . " sang variant_id=$variantId" . ($phieu ? " phieu=$phieu" : ''));
     $pdo->commit();
     redirect('product_form.php?id=' . $productId . '#bien-the');

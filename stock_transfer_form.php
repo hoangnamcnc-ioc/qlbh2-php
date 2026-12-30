@@ -106,11 +106,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     } else {
                         $pdo->prepare('UPDATE inventory SET quantity = quantity - ? WHERE branch_id = ? AND product_id = ? AND variant_id IS NULL')
                             ->execute([$qty, $fromBranchId, $pid]);
-                        // Lo di theo hang: ghi lai so lo, han dung de cong vao kho nhan, hoac tra ve khi huy phieu.
-                        foreach (truLoHangFEFO($pdo, $pid, $fromBranchId, $qty) as [$loId, $lay]) {
-                            $pdo->prepare('INSERT INTO stock_transfer_batches (transfer_item_id, batch_id, lot_number, expiry_date, quantity) SELECT ?, id, lot_number, expiry_date, ? FROM product_batches WHERE id = ?')
-                                ->execute([$dongId, $lay, $loId]);
-                        }
+                    }
+                    // Lo di theo hang: ghi lai so lo, han dung de cong vao kho nhan, hoac tra ve khi huy phieu.
+                    foreach (truLoHangFEFO($pdo, $pid, $fromBranchId, $qty, $vid) as [$loId, $lay]) {
+                        $pdo->prepare('INSERT INTO stock_transfer_batches (transfer_item_id, batch_id, lot_number, expiry_date, quantity) SELECT ?, id, lot_number, expiry_date, ? FROM product_batches WHERE id = ?')
+                            ->execute([$dongId, $lay, $loId]);
                     }
                 }
 

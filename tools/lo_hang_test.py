@@ -7,7 +7,7 @@ import re
 import sys
 
 sys.dont_write_bytecode = True
-from thu_web import D, NAY, ban, chu, gui, hang, in_ra, lap_cua_hang, trang
+from thu_web import D, NAY, ban, chu, gui, hang, in_ra, lap_cua_hang, tim, trang
 
 lap_cua_hang('ZZ Lo')
 SUA, BOT, BANH = hang('Sua lo', 'LOSUA', 30000, 0, 0), hang('Bot lo', 'LOBOT', 20000, 5000, 100), hang('Banh lo', 'LOBANH', 50000, 0, 0)
@@ -23,8 +23,8 @@ def ngay(n):
     return (NAY + datetime.timedelta(n)).isoformat()
 
 
-def nhap(sl, lo='', han=''):
-    h = gui('stock_receipt_form.php', [('supplier_id', NCC), ('product_id[]', SUA), ('variant_id[]', ''), ('quantity[]', sl), ('cost_price[]', 10000), ('lot_number[]', lo), ('expiry_date[]', han),
+def nhap(sl, lo='', han='', sp=SUA, bt=''):
+    h = gui('stock_receipt_form.php', [('supplier_id', NCC), ('product_id[]', sp), ('variant_id[]', bt), ('quantity[]', sl), ('cost_price[]', 10000), ('lot_number[]', lo), ('expiry_date[]', han),
                                        ('discount_amount', 0), ('extra_cost', 0), ('paid_amount', 0)])
     return re.search(r'\bPN\d+', chu(h))[0]
 
@@ -39,8 +39,8 @@ def lo(ten='Sua lo'):
     return ' '.join(sorted(kq))
 
 
-def chuyen(sl, tu=KA, den=KB):
-    h = gui('stock_transfer_form.php', {'from_branch_id': tu, 'to_branch_id': den, 'note': '', 'product_id[]': SUA, 'variant_id[]': '', 'quantity[]': sl})
+def chuyen(sl, tu=KA, den=KB, sp=SUA, bt=''):
+    h = gui('stock_transfer_form.php', {'from_branch_id': tu, 'to_branch_id': den, 'note': '', 'product_id[]': sp, 'variant_id[]': bt, 'quantity[]': sl})
     return re.search(r'name="transfer_id" value="(\d+)"', h)[1], h
 
 
@@ -95,3 +95,48 @@ h = chu(gui('bank_reconcile.php', {'action': 'simulate', 'amount': 50000, 'conte
 in_ra('thu doi soat: nhan ra don, noi ro se ghi thu bao nhieu', 1, h.count(f"Khớp đơn {d['code']}. Nếu là tiền thật sẽ ghi thu 30.000, dư 20.000"))
 in_ra('... khong ghi giao dich, don van con thieu 30.000', '1|1', f"{h.count('Chưa nhận giao dịch nào')}|{int(bool(re.search('Còn phải trả 30.000', chu(trang('order_view.php?id=%s' % d['order_id'])))))}")
 in_ra('doi chieu lo hang: khong bao lech', 1, int('Không phát hiện chỗ nào lệch' in trang('doi_chieu.php')))
+
+# Hang co bien the: moi bien the co lo rieng. Hang nhap truoc khi tach bien the co lo, chia ton thi lo di theo.
+AO = hang('Kem lo', 'LOKEM', 40000, 0, 0)
+nhap(6, 'K0', ngay(20), AO)
+for m_ in 'MN':
+    gui('variant_save.php', {'product_id': AO, 'sku': f'LOKEM-{m_}', 'name': f'Vi {m_}', 'cost_price': 10000, 'sell_price': 40000, 'initial_qty': 0}, f'product_form.php?id={AO}')
+VM, VN = (next(x['variant_id'] for x in tim('LOKEM') if x['sku'] == f'LOKEM-{m_}') for m_ in 'MN')
+gui('variant_update.php', {'action': 'split', 'product_id': AO, 'variant_id': VM, 'branch_id': KA, 'quantity': 4}, f'product_form.php?id={AO}')
+in_ra('chia ton cho bien the: lo di theo so hang duoc chia', 'A:K0=4|-|1', f"{lo('Kem lo - Vi M')}|{lo('Kem lo - Vi N') or '-'}|{trang('batches.php').count('Lô chưa ghi biến thể')}")
+gui('variant_update.php', {'action': 'split', 'product_id': AO, 'variant_id': VN, 'branch_id': KA, 'quantity': 2}, f'product_form.php?id={AO}')
+P5 = nhap(5, 'K1', ngay(9), AO, VN)
+P6 = nhap(3, 'K2', ngay(5), AO, VM)
+in_ra('nhap hang bien the: lo ghi dung bien the', 'A:K0=4 A:K2=3|A:K0=2 A:K1=5', f"{lo('Kem lo - Vi M')}|{lo('Kem lo - Vi N')}")
+lo_pos = [(x['variant_id'], x['lot_number']) for x in json.loads(trang(f'pos_batches.php?product_ids={AO}'))]
+in_ra('POS xem lo truoc khi ban: lo gan han cua tung bien the', 'K2 K1', ' '.join(next(l for v, l in lo_pos if int(v) == int(x)) for x in (VM, VN)))
+d = ban(AO, 4, 40000, bt=VM, paid_amount=160000)
+in_ra('ban 4 vi M: chi tru lo cua vi M, het han truoc', 'A:K0=3|A:K0=2 A:K1=5', f"{lo('Kem lo - Vi M')}|{lo('Kem lo - Vi N')}")
+gui('order_cancel.php', {'order_id': d['order_id'], 'reason': 'thu'}, 'order_view.php?id=%s' % d['order_id'])
+in_ra('huy don: hang ve dung lo', 'A:K0=4 A:K2=3', lo('Kem lo - Vi M'))
+d = ban(AO, 1, 40000, bt=VM, draft=True)
+u = 'order_edit_items.php?id=%s' % d['order_id']
+
+
+def sua_don(sl):
+    gui('order_edit_items.php', {'id': d['order_id'], re.search(r'name="(qty\[\d+\])"', trang(u))[1]: sl}, u)
+    return lo('Kem lo - Vi M')
+
+
+in_ra('sua don cua bien the 1 len 4, xuong 2, huy don: lo tru va hoan dung', 'A:K0=3|A:K0=3 A:K2=2|A:K0=4 A:K2=3', '|'.join(sua_don(n) for n in (4, 2)) + '|' + (gui('order_cancel.php', {'order_id': d['order_id'], 'reason': 'thu'}, 'order_view.php?id=%s' % d['order_id']) and lo('Kem lo - Vi M')))
+m, h = chuyen(6, sp=AO, bt=VN)
+xu_ly(m, 'receive')
+in_ra('chuyen kho bien the: kho nhan co dung lo', 'A:K0=1 B:K0=1 B:K1=5', lo('Kem lo - Vi N'))
+tra_ncc(P6, 1)
+in_ra('tra NCC hang bien the: tru lo cua chinh phieu do', 'A:K0=4 A:K2=2', lo('Kem lo - Vi M'))
+gui('xuat_huy.php', {'branch_id': KA, 'item': f'{AO}:{VM}', 'batch_id': '', 'quantity': 3, 'reason': 'EXPIRED', 'note': ''})
+in_ra('xuat huy khong chon lo: tru lo het han truoc cua bien the', 'A:K0=3', lo('Kem lo - Vi M'))
+ma_lo = re.search(r'xuat_huy\.php\?batch_id=(\d+)', next(x for x in re.findall(r'<tr>.*?</tr>', trang('batches.php'), re.S) if 'Vi M' in x))[1]
+in_ra('nut Xuat huy o trang Lo hang chon san dung bien the', 1, len(re.findall(rf'<option value="{AO}:{VM}" selected', trang(f'xuat_huy.php?batch_id={ma_lo}'))))
+gui('xuat_huy.php', {'branch_id': KA, 'item': f'{AO}:{VN}', 'batch_id': ma_lo, 'quantity': 1, 'reason': 'OTHER', 'note': ''})
+in_ra('khong xuat huy duoc lo cua bien the khac', 'A:K0=3|A:K0=1 B:K0=1 B:K1=5', f"{lo('Kem lo - Vi M')}|{lo('Kem lo - Vi N')}")
+them = {'action': 'create', 'branch_id': KA, 'lot_number': 'K9', 'expiry_date': ngay(3), 'quantity': 1}
+h = gui('batches.php', {**them, 'product_id': AO})
+in_ra('them lo ma khong chon bien the: bi tu choi', 1, chu(h).count('chọn đúng biến thể'))
+gui('batches.php', {**them, 'product_id': f'{AO}:{VN}'})
+in_ra('them lo cho dung bien the', 'A:K0=1 A:K9=1 B:K0=1 B:K1=5', lo('Kem lo - Vi N'))

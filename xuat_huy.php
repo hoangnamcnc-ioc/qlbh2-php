@@ -70,9 +70,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // Lo duoc chon phai cung san pham + cung chi nhanh + con du so luong
                     $b = $pdo->prepare(
                         'SELECT b.id, b.quantity FROM product_batches b JOIN branches br ON br.id = b.branch_id
-                         WHERE b.id = ? AND b.product_id = ? AND b.branch_id = ? AND br.tenant_id = ? FOR UPDATE'
+                         WHERE b.id = ? AND b.product_id = ? AND (b.variant_id IS NULL OR b.variant_id = ?) AND b.branch_id = ? AND br.tenant_id = ? FOR UPDATE'
                     );
-                    $b->execute([$batchId, $pid, $branchId, $tenantId]);
+                    $b->execute([$batchId, $pid, $vid, $branchId, $tenantId]);
                     $batch = $b->fetch();
                     if (!$batch) {
                         throw new RuntimeException('Lô hàng không hợp lệ cho sản phẩm/chi nhánh này');
@@ -81,9 +81,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         throw new RuntimeException('Số lượng vượt số còn lại của lô (' . fmtQty($batch['quantity']) . ')');
                     }
                     $pdo->prepare('UPDATE product_batches SET quantity = GREATEST(0, quantity - ?) WHERE id = ?')->execute([$qty, $batchId]);
-                } elseif (!$vid) {
+                } else {
                     // Khong chon lo: tru FEFO neu san pham co khai bao lo, giu so phu khop ton kho
-                    truLoHangFEFO($pdo, $pid, $branchId, $qty);
+                    truLoHangFEFO($pdo, $pid, $branchId, $qty, $vid);
                 }
                 capNhatTonKho($pdo, $branchId, $pid, $vid, -$qty);
                 $code = genCode('XH');
@@ -118,7 +118,7 @@ $itemsStmt->execute([$tenantId, $tenantId]);
 $items = $itemsStmt->fetchAll();
 
 $batchRows = $pdo->prepare(
-    "SELECT b.id, b.product_id, b.branch_id, b.lot_number, b.expiry_date, b.quantity
+    "SELECT b.id, b.product_id, b.variant_id, b.branch_id, b.lot_number, b.expiry_date, b.quantity
      FROM product_batches b JOIN branches br ON br.id = b.branch_id
      WHERE b.quantity > 0 AND br.tenant_id = ? ORDER BY (b.expiry_date IS NULL), b.expiry_date"
 );
@@ -130,7 +130,7 @@ $pre = ['item' => '', 'batch' => 0, 'qty' => '', 'reason' => 'OTHER', 'branch' =
 if (!empty($_GET['batch_id'])) {
     foreach ($allBatches as $b) {
         if ((int) $b['id'] === (int) $_GET['batch_id']) {
-            $pre['item'] = $b['product_id'] . ':0';
+            $pre['item'] = $b['product_id'] . ':' . (int) $b['variant_id'];
             $pre['batch'] = (int) $b['id'];
             $pre['qty'] = fmtQty($b['quantity']);
             $pre['branch'] = (int) $b['branch_id'];
@@ -243,18 +243,18 @@ require_once __DIR__ . '/inc_header.php';
 
 <script>
 const BATCHES = <?= json_encode(array_map(fn($b) => [
-    'id' => (int) $b['id'], 'pid' => (int) $b['product_id'], 'bid' => (int) $b['branch_id'], 'lot' => $b['lot_number'],
+    'id' => (int) $b['id'], 'pid' => (int) $b['product_id'], 'vid' => (int) $b['variant_id'], 'bid' => (int) $b['branch_id'], 'lot' => $b['lot_number'],
     'exp' => $b['expiry_date'] ? date('d/m/Y', strtotime($b['expiry_date'])) : '', 'qty' => (float) $b['quantity'],
 ], $allBatches), JSON_UNESCAPED_UNICODE) ?>;
 const PRESET_BATCH = <?= (int) $pre['batch'] ?>;
 function fillBatches() {
   const item = document.getElementById('wo-item').value.split(':');
-  const pid = parseInt(item[0], 10) || 0;
+  const pid = parseInt(item[0], 10) || 0, vid = parseInt(item[1], 10) || 0;
   const bid = parseInt(document.getElementById('wo-branch').value, 10) || 0;
   const sel = document.getElementById('wo-batch');
   const keep = sel.value;
   sel.innerHTML = '<option value="">— Không chọn lô (tự trừ lô hết hạn sớm nhất) —</option>' +
-    BATCHES.filter(b => b.pid === pid && b.bid === bid).map(b =>
+    BATCHES.filter(b => b.pid === pid && (!b.vid || b.vid === vid) && b.bid === bid).map(b =>
       `<option value="${b.id}">Lô ${b.lot.replace(/[<>&"]/g, '')}${b.exp ? ' · HSD ' + b.exp : ''} · còn ${b.qty}</option>`).join('');
   if (keep) sel.value = keep;
 }

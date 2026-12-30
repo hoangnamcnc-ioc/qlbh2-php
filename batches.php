@@ -9,8 +9,15 @@ $error = null;
 $branchesStmt = $pdo->prepare('SELECT * FROM branches WHERE tenant_id = ? ORDER BY name');
 $branchesStmt->execute([$tenantId]);
 $branches = $branchesStmt->fetchAll();
-$productsStmt = $pdo->prepare("SELECT id, sku, name FROM products WHERE tenant_id = ? AND is_active = 1 AND product_type = 'PRODUCT' ORDER BY name");
-$productsStmt->execute([$tenantId]);
+// Hang co bien the thi chon tung bien the: moi bien the co lo rieng.
+$productsStmt = $pdo->prepare(
+    "SELECT p.id AS k, p.sku, p.name FROM products p WHERE p.tenant_id = ? AND p.is_active = 1 AND p.product_type = 'PRODUCT'
+       AND NOT EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = p.id AND v.is_active = 1)
+     UNION ALL
+     SELECT CONCAT(p.id, ':', v.id), v.sku, CONCAT(p.name, ' - ', v.name) FROM product_variants v JOIN products p ON p.id = v.product_id
+     WHERE p.tenant_id = ? AND v.is_active = 1 AND p.is_active = 1 AND p.product_type = 'PRODUCT' ORDER BY name"
+);
+$productsStmt->execute([$tenantId, $tenantId]);
 $products = $productsStmt->fetchAll();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -33,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         redirect('batches.php');
     } else {
-        $productId = (int) ($_POST['product_id'] ?? 0);
+        [$productId, $variantId] = array_pad(array_map('intval', explode(':', (string) ($_POST['product_id'] ?? ''))), 2, 0);
         $branchId = (int) ($_POST['branch_id'] ?? 0);
         $lotNumber = post('lot_number');
         $expiryDate = post('expiry_date') ?: null;
@@ -46,15 +53,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // tranh gan lo hang vao product_id/branch_id cua tenant khac qua request thu cong.
             $ownProduct = $pdo->prepare('SELECT id FROM products WHERE id = ? AND tenant_id = ?');
             $ownProduct->execute([$productId, $tenantId]);
+            $bienThe = $pdo->prepare('SELECT id FROM product_variants WHERE product_id = ? AND is_active = 1');
+            $bienThe->execute([$productId]);
+            $bienThe = array_map('intval', $bienThe->fetchAll(PDO::FETCH_COLUMN));
             $ownBranch = $pdo->prepare('SELECT id FROM branches WHERE id = ? AND tenant_id = ?');
             $ownBranch->execute([$branchId, $tenantId]);
 
             if (!$ownProduct->fetch() || !$ownBranch->fetch()) {
                 $error = 'Sản phẩm hoặc chi nhánh không hợp lệ';
+            } elseif ($bienThe ? !in_array($variantId, $bienThe, true) : $variantId !== 0) {
+                $error = 'Vui lòng chọn đúng biến thể của sản phẩm';
             } else {
-                $pdo->prepare('INSERT INTO product_batches (product_id, branch_id, lot_number, expiry_date, quantity) VALUES (?,?,?,?,?)')
-                    ->execute([$productId, $branchId, $lotNumber, $expiryDate, $quantity]);
-                logActivity('BATCH_CREATE', "product_id=$productId lot=$lotNumber qty=" . fmtQty($quantity));
+                $pdo->prepare('INSERT INTO product_batches (product_id, variant_id, branch_id, lot_number, expiry_date, quantity) VALUES (?,?,?,?,?,?)')
+                    ->execute([$productId, $variantId ?: null, $branchId, $lotNumber, $expiryDate, $quantity]);
+                logActivity('BATCH_CREATE', "product_id=$productId" . ($variantId ? " variant_id=$variantId" : '') . " lot=$lotNumber qty=" . fmtQty($quantity));
                 redirect('batches.php');
             }
         }
@@ -64,9 +76,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $warnDays = expiryWarnDays();
 $filter = $_GET['f'] ?? '';
 $batchesStmt = $pdo->prepare(
-    "SELECT b.*, p.name AS product_name, p.sku, br.name AS branch_name
+    "SELECT b.*, CONCAT_WS(' - ', p.name, v.name) AS product_name, COALESCE(v.sku, p.sku) AS sku, br.name AS branch_name,
+            b.variant_id IS NULL AND EXISTS (SELECT 1 FROM product_variants x WHERE x.product_id = b.product_id AND x.is_active = 1) AS thieu_bien_the
      FROM product_batches b
      JOIN products p ON p.id = b.product_id
+     LEFT JOIN product_variants v ON v.id = b.variant_id
      JOIN branches br ON br.id = b.branch_id
      WHERE b.quantity > 0 AND br.tenant_id = ?" .
     ($filter === 'het' ? ' AND b.expiry_date < CURDATE()' : '') .
@@ -118,7 +132,7 @@ require_once __DIR__ . '/inc_header.php';
         <select class="input" name="product_id" required>
           <option value="">— Chọn sản phẩm —</option>
           <?php foreach ($products as $p): ?>
-            <option value="<?= (int) $p['id'] ?>"><?= e($p['name']) ?> (<?= e($p['sku']) ?>)</option>
+            <option value="<?= e($p['k']) ?>"><?= e($p['name']) ?> (<?= e($p['sku']) ?>)</option>
           <?php endforeach; ?>
         </select>
       </div>
@@ -151,7 +165,7 @@ require_once __DIR__ . '/inc_header.php';
           $expired = $b['expiry_date'] && strtotime($b['expiry_date']) < strtotime('today');
         ?>
         <tr>
-          <td><?= e($b['product_name']) ?> <span class="muted" style="font-family:monospace;font-size:12px;">(<?= e($b['sku']) ?>)</span></td>
+          <td><?= e($b['product_name']) ?> <span class="muted" style="font-family:monospace;font-size:12px;">(<?= e($b['sku']) ?>)</span><?php if ($b['thieu_bien_the']): ?><div class="muted" style="font-size:12px;">Lô chưa ghi biến thể nên không tự trừ khi bán. Hãy xóa rồi thêm lại đúng biến thể.</div><?php endif; ?></td>
           <td class="muted"><?= e($b['branch_name']) ?></td>
           <td style="font-family:monospace;"><?= e($b['lot_number']) ?></td>
           <td>

@@ -62,7 +62,7 @@ if ($transfer && $transfer['status'] === 'IN_TRANSIT') {
                     $pdo->prepare('INSERT INTO inventory (branch_id, product_id, variant_id, quantity) VALUES (?,?,?,?)')
                         ->execute([$transfer['from_branch_id'], $it['product_id'], $it['variant_id'], $it['quantity']]);
                 }
-                nhanLoChuyenKho($pdo, (int) $it['id'], (int) $it['product_id'], (int) $transfer['from_branch_id'], true);
+                nhanLoChuyenKho($pdo, $it, (int) $transfer['from_branch_id'], true);
             }
             $pdo->prepare("UPDATE stock_transfers SET status = 'CANCELLED' WHERE id = ?")->execute([$transferId]);
             logActivity('STOCK_TRANSFER_CANCEL', 'id=' . $transferId);
@@ -83,7 +83,7 @@ if ($transfer && $transfer['status'] === 'IN_TRANSIT') {
                     $pdo->prepare('INSERT INTO inventory (branch_id, product_id, variant_id, quantity) VALUES (?,?,?,?)')
                         ->execute([$transfer['to_branch_id'], $it['product_id'], $it['variant_id'], $it['quantity']]);
                 }
-                nhanLoChuyenKho($pdo, (int) $it['id'], (int) $it['product_id'], (int) $transfer['to_branch_id'], false);
+                nhanLoChuyenKho($pdo, $it, (int) $transfer['to_branch_id'], false);
             }
             $pdo->prepare("UPDATE stock_transfers SET status = 'COMPLETED', received_by_id = ?, received_at = NOW() WHERE id = ?")
                 ->execute([$currentUser['id'], $transferId]);

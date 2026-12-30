@@ -123,10 +123,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } elseif ($delta > 0 && !$isService && !$isCombo) {
                     $checkStock((int) $line['product_id'], $variantId, $delta);
                     capNhatTonKho($pdo, $branchId, (int) $line['product_id'], $variantId, -$delta);
-                    if (!$variantId) {
-                        foreach (truLoHangFEFO($pdo, (int) $line['product_id'], $branchId, $delta) as [$bid, $take]) {
-                            $pdo->prepare('INSERT INTO order_item_batches (order_item_id, batch_id, quantity) VALUES (?,?,?)')->execute([$iid, $bid, $take]);
-                        }
+                    foreach (truLoHangFEFO($pdo, (int) $line['product_id'], $branchId, $delta, $variantId) as [$bid, $take]) {
+                        $pdo->prepare('INSERT INTO order_item_batches (order_item_id, batch_id, quantity) VALUES (?,?,?)')->execute([$iid, $bid, $take]);
                     }
                 }
                 if ($delta != 0 || abs($newPrice - (float) $line['unit_price']) > 0.001) {

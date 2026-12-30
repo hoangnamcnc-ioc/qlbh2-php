@@ -750,7 +750,7 @@ python tools/so_ke_toan_test.py "$A" 2> "$W/skt.loi" | tr -d '\r' > "$W/skt.txt"
 wait $CN $LH
 eq "kich ban so ke toan chay het, khong loi giua chung" "1|" "$(grep -c '^doi chieu so lieu' "$W/skt.txt")|$(tail -1 "$W/skt.loi" | cut -c1-160)"
 eq "kich ban cong no chay het, khong loi giua chung" "1|" "$(grep -c '^doi chieu cong no' "$W/no.txt")|$(tail -1 "$W/no.loi" | cut -c1-160)"
-eq "kich ban lo hang chay het, khong loi giua chung" "1|" "$(grep -c '^doi chieu lo hang' "$W/lo.txt")|$(tail -1 "$W/lo.loi" | cut -c1-160)"
+eq "kich ban lo hang chay het, khong loi giua chung" "1|" "$(grep -c '^them lo cho dung bien the' "$W/lo.txt")|$(tail -1 "$W/lo.loi" | cut -c1-160)"
 while IFS=$'\t' read -r n m t; do eq "$n" "$m" "$t"; done < <(cat "$W/skt.txt" "$W/no.txt" "$W/lo.txt")
 
 echo "== 7. Doi chieu so lieu sau toan bo kich ban"

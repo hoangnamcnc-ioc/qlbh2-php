@@ -1355,3 +1355,7 @@ CREATE TABLE IF NOT EXISTS stock_transfer_batches (
   FOREIGN KEY (transfer_item_id) REFERENCES stock_transfer_items(id) ON DELETE CASCADE,
   FOREIGN KEY (batch_id) REFERENCES product_batches(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Lo hang cua tung bien the (NULL: san pham khong co bien the)
+ALTER TABLE product_batches ADD COLUMN variant_id INT NULL AFTER product_id;
+ALTER TABLE product_batches ADD CONSTRAINT fk_batch_variant FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE CASCADE;

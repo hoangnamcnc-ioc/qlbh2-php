@@ -124,8 +124,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $lineNo++;
                     $itemStmt->execute([$receiptId, $pid, $vid, $qty, $cost]);
                     if ($lot !== '' || $exp !== '') {
-                        $pdo->prepare('INSERT INTO product_batches (product_id, branch_id, lot_number, expiry_date, quantity, receipt_id) VALUES (?,?,?,?,?,?)')
-                            ->execute([$pid, $branchId, $lot !== '' ? $lot : ($code . '-' . $lineNo), $exp !== '' ? $exp : null, $qty, $receiptId]);
+                        $pdo->prepare('INSERT INTO product_batches (product_id, variant_id, branch_id, lot_number, expiry_date, quantity, receipt_id) VALUES (?,?,?,?,?,?,?)')
+                            ->execute([$pid, $vid, $branchId, $lot !== '' ? $lot : ($code . '-' . $lineNo), $exp !== '' ? $exp : null, $qty, $receiptId]);
                     }
 
                     if ($vid) {
